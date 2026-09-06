@@ -3,515 +3,621 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>CuciToren Pro - Sistem Manajemen Jasa</title>
-  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@300;400;500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
-  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
-  
-  <style>
-    :root {
-      --primary: #2563eb;
-      --primary-dark: #1d4ed8;
-      --secondary: #64748b;
-      --success: #10b981;
-      --warning: #f59e0b;
-      --danger: #ef4444;
-      --bg-body: #f8fafc;
-      --card-bg: #ffffff;
-      --text-main: #0f172a;
-      --border-color: #e2e8f0;
-    }
-
-    body {
-      font-family: 'Plus Jakarta Sans', sans-serif;
-      background-color: var(--bg-body);
-      color: var(--text-main);
-      min-height: 100vh;
-    }
-
-    /* Navbar Styling */
-    .navbar-custom {
-      background: linear-gradient(135deg, #1e293b 0%, #0f172a 100%);
-      padding: 1rem 1.5rem;
-      box-shadow: 0 4px 20px rgba(0,0,0,0.08);
-    }
-    .navbar-brand {
-      font-weight: 700;
-      font-size: 1.25rem;
-      letter-spacing: -0.5px;
-    }
-
-    /* Modern Tabs Styling */
-    .nav-tabs-custom {
-      border-bottom: 2px solid var(--border-color);
-      gap: 0.5rem;
-    }
-    .nav-tabs-custom .nav-link {
-      border: none;
-      color: var(--secondary);
-      font-weight: 600;
-      padding: 0.75rem 1.25rem;
-      border-radius: 10px 10px 0 0;
-      transition: all 0.2s ease;
-      display: flex;
-      align-items: center;
-      gap: 0.5rem;
-    }
-    .nav-tabs-custom .nav-link:hover {
-      color: var(--primary);
-      background-color: rgba(37, 99, 235, 0.05);
-    }
-    .nav-tabs-custom .nav-link.active {
-      color: var(--primary);
-      background-color: transparent;
-      border-bottom: 3px solid var(--primary);
-    }
-
-    /* Modern Cards */
-    .card-modern {
-      background: var(--card-bg);
-      border: 1px solid var(--border-color);
-      border-radius: 16px;
-      box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.05), 0 2px 4px -1px rgba(0, 0, 0, 0.03);
-      transition: transform 0.2s ease, box-shadow 0.2s ease;
-    }
-    .card-modern:hover {
-      box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.08);
-    }
-    .card-header-modern {
-      background: transparent;
-      border-bottom: 1px solid var(--border-color);
-      padding: 1.25rem 1.5rem;
-      font-weight: 700;
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-    }
-
-    /* Table Styling */
-    .table-modern th {
-      background-color: #f1f5f9;
-      color: #475569;
-      font-weight: 600;
-      text-transform: uppercase;
-      font-size: 0.75rem;
-      letter-spacing: 0.5px;
-      padding: 0.85rem 1rem;
-      border: none;
-    }
-    .table-modern td {
-      padding: 1rem;
-      vertical-align: middle;
-      border-bottom: 1px solid var(--border-color);
-    }
-
-    /* Stats Card Modern */
-    .stat-card {
-      padding: 1.25rem;
-      border-radius: 14px;
-      background: #ffffff;
-      border: 1px solid var(--border-color);
-    }
-    .stat-icon {
-      width: 48px;
-      height: 48px;
-      border-radius: 12px;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      font-size: 1.25rem;
-    }
-
-    .btn-primary-modern {
-      background-color: var(--primary);
-      border-color: var(--primary);
-      font-weight: 600;
-      padding: 0.6rem 1.25rem;
-      border-radius: 10px;
-    }
-    .btn-primary-modern:hover {
-      background-color: var(--primary-dark);
-    }
-  </style>
+  <title>Sistem Operasional & Keuangan Transaksi</title>
+  <!-- Tailwind CSS CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Vue.js 3 CDN -->
+  <script src="https://unpkg.com/vue@3/dist/vue.global.js"></script>
 </head>
-<body>
+<body class="bg-slate-100 text-gray-800 font-sans min-h-screen">
 
-<nav class="navbar navbar-expand-lg navbar-dark navbar-custom">
-  <div class="container-fluid">
-    <a class="navbar-brand d-flex align-items-center gap-2" href="#">
-      <i class="fa-solid fa-faucet-drip text-info"></i>
-      <span>CuciToren<span class="text-info">PRO</span></span>
-    </a>
-    <div class="d-flex align-items-center gap-2">
-      <span class="badge bg-success-subtle text-success border border-success-subtle px-3 py-2 rounded-pill" id="connStatusBadge">
-        <i class="fa-solid fa-circle text-success me-1 fs-6"></i> Terkoneksi GAS
-      </span>
-    </div>
-  </div>
-</nav>
+  <div id="app" class="max-w-7xl mx-auto p-4 sm:p-6 space-y-6">
 
-<div class="container-fluid px-4 py-4">
+    <!-- HEADER & NOTIFIKASI -->
+    <header class="bg-white p-4 sm:p-6 rounded-2xl shadow-sm border border-slate-200 flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
+      <div>
+        <h1 class="text-xl sm:text-2xl font-bold text-slate-800">Sistem Operasional & Keuangan</h1>
+        <p class="text-xs text-slate-500 mt-1">Pencatatan Customer, Order Job, Setoran Teknisi/Korlap, dan THR</p>
+      </div>
+      <!-- Toast Alert -->
+      <div v-if="toast.show" :class="toast.isError ? 'bg-red-50 text-red-700 border-red-200' : 'bg-green-50 text-green-700 border-green-200'" class="px-4 py-2 rounded-lg border text-xs font-medium transition-all">
+        {{ toast.message }}
+      </div>
+    </header>
 
-  <div class="card card-modern mb-4">
-    <div class="card-body p-3">
-      <div class="row align-items-center g-3">
-        <div class="col-md-7">
-          <div class="d-flex align-items-center gap-3">
-            <div class="stat-icon bg-primary-subtle text-primary">
-              <i class="fa-solid fa-link"></i>
+    <!-- FILTER PERIODE & PEKERJA -->
+    <section class="bg-white p-4 rounded-xl shadow-sm border border-slate-200 grid grid-cols-1 sm:grid-cols-4 gap-3 text-xs">
+      <div>
+        <label class="block font-semibold text-slate-600 mb-1">Tanggal Mulai</label>
+        <input type="date" v-model="filter.startDate" @change="loadData" class="w-full border rounded-lg p-2 bg-slate-50 focus:bg-white border-slate-300">
+      </div>
+      <div>
+        <label class="block font-semibold text-slate-600 mb-1">Tanggal Akhir</label>
+        <input type="date" v-model="filter.endDate" @change="loadData" class="w-full border rounded-lg p-2 bg-slate-50 focus:bg-white border-slate-300">
+      </div>
+      <div>
+        <label class="block font-semibold text-slate-600 mb-1">Filter Pekerja</label>
+        <select v-model="filter.worker" @change="loadData" class="w-full border rounded-lg p-2 bg-slate-50 focus:bg-white border-slate-300">
+          <option value="">-- Semua Pekerja --</option>
+          <option v-for="w in workers" :key="w.nama" :value="w.nama">{{ w.nama }} ({{ w.peran }})</option>
+        </select>
+      </div>
+      <div class="flex items-end">
+        <button @click="loadData" :disabled="loading" class="w-full bg-slate-800 hover:bg-slate-900 text-white font-medium py-2 px-4 rounded-lg transition disabled:opacity-50">
+          {{ loading ? 'Memuat...' : 'Refresh Data' }}
+        </button>
+      </div>
+    </section>
+
+    <!-- NAVIGASI TAB -->
+    <nav class="flex border-b border-slate-200 text-xs sm:text-sm font-semibold space-x-2 sm:space-x-4 overflow-x-auto">
+      <button @click="activeTab = 'input'" :class="activeTab === 'input' ? 'border-blue-600 text-blue-600 border-b-2' : 'text-slate-500 hover:text-slate-700'" class="pb-2 px-1 whitespace-nowrap">
+        📝 Input Transaksi / Order
+      </button>
+      <button @click="activeTab = 'transactions'" :class="activeTab === 'transactions' ? 'border-blue-600 text-blue-600 border-b-2' : 'text-slate-500 hover:text-slate-700'" class="pb-2 px-1 whitespace-nowrap">
+        📊 Daftar Order
+      </button>
+      <button @click="activeTab = 'rekap'" :class="activeTab === 'rekap' ? 'border-blue-600 text-blue-600 border-b-2' : 'text-slate-500 hover:text-slate-700'" class="pb-2 px-1 whitespace-nowrap">
+        💰 Rekap Setoran Pekerja
+      </button>
+      <button @click="activeTab = 'thr'" :class="activeTab === 'thr' ? 'border-blue-600 text-blue-600 border-b-2' : 'text-slate-500 hover:text-slate-700'" class="pb-2 px-1 whitespace-nowrap">
+        🎁 Rekap THR
+      </button>
+      <button @click="activeTab = 'master'" :class="activeTab === 'master' ? 'border-blue-600 text-blue-600 border-b-2' : 'text-slate-500 hover:text-slate-700'" class="pb-2 px-1 whitespace-nowrap">
+        ⚙️ Master Pekerja & Customer
+      </button>
+    </nav>
+
+    <!-- TAB 1: INPUT TRANSAKSI / ORDER -->
+    <main v-show="activeTab === 'input'" class="bg-white p-4 sm:p-6 rounded-2xl shadow-sm border border-slate-200 space-y-4">
+      <div class="flex justify-between items-center border-b pb-2">
+        <h2 class="text-sm font-bold text-slate-700">{{ isEditing ? 'Edit Order Transaksi' : 'Input Order / Job Transaksi Baru' }}</h2>
+      </div>
+
+      <form @submit.prevent="submitTransaction" class="grid grid-cols-1 sm:grid-cols-3 gap-4 text-xs">
+        <!-- Pilihan/Registrasi Customer -->
+        <div class="sm:col-span-3 bg-blue-50/60 p-3.5 rounded-xl border border-blue-100 space-y-2">
+          <p class="font-bold text-blue-900">👤 Identitas Customer</p>
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <div>
+              <label class="block text-slate-600 mb-1">Pilih Customer Terdaftar</label>
+              <select v-model="form.customerId" @change="onCustomerChange" class="w-full border rounded-lg p-2 bg-white border-slate-300">
+                <option value="">-- Customer Baru --</option>
+                <option v-for="c in customers" :key="c.id" :value="c.id">{{ c.nama }} ({{ c.telepon }})</option>
+              </select>
             </div>
             <div>
-              <h6 class="mb-0 fw-bold">Konfigurasi Endpoint Google Apps Script (GAS)</h6>
-              <small class="text-muted" id="urlDisplay">URL: Belum dikonfigurasi</small>
+              <label class="block text-slate-600 mb-1">Nama Customer *</label>
+              <input type="text" v-model="form.namaCustomer" required :readonly="!!form.customerId" class="w-full border rounded-lg p-2 bg-white border-slate-300">
             </div>
-          </div>
-        </div>
-        <div class="col-md-5 text-md-end">
-          <button class="btn btn-outline-primary rounded-pill px-3 me-2" onclick="openConfigModal()">
-            <i class="fa-solid fa-gear me-1"></i> Pengaturan Koneksi
-          </button>
-          <button class="btn btn-primary-modern" onclick="testConnection()">
-            <i class="fa-solid fa-rotate me-1"></i> Tes & Sync Data
-          </button>
-        </div>
-      </div>
-    </div>
-  </div>
-
-  <ul class="nav nav-tabs nav-tabs-custom mb-4" id="mainTab" role="tablist">
-    <li class="nav-item" role="presentation">
-      <button class="nav-link active" id="input-tab" data-bs-toggle="tab" data-bs-target="#tab-input" type="button" role="tab">
-        <i class="fa-solid fa-circle-plus"></i> Input Order Baru
-      </button>
-    </li>
-    <li class="nav-item" role="presentation">
-      <button class="nav-link" id="pending-tab" data-bs-toggle="tab" data-bs-target="#tab-pending" type="button" role="tab">
-        <i class="fa-solid fa-clock-rotate-left"></i> Antrean Order <span class="badge bg-warning text-dark ms-1" id="pendingCountBadge">0</span>
-      </button>
-    </li>
-    <li class="nav-item" role="presentation">
-      <button class="nav-link" id="setoran-tab" data-bs-toggle="tab" data-bs-target="#tab-setoran" type="button" role="tab">
-        <i class="fa-solid fa-wallet"></i> Setoran & Komisi
-      </button>
-    </li>
-    <li class="nav-item" role="presentation">
-      <button class="nav-link" id="analytics-tab" data-bs-toggle="tab" data-bs-target="#tab-analytics" type="button" role="tab">
-        <i class="fa-solid fa-chart-pie"></i> Ringkasan & Customer Top 10
-      </button>
-    </li>
-  </ul>
-
-  <div class="tab-content" id="mainTabContent">
-    
-    <div class="tab-pane fade show active" id="tab-input" role="tabpanel">
-      <div class="row justify-content-center">
-        <div class="col-lg-8">
-          <div class="card card-modern">
-            <div class="card-header-modern">
-              <span class="h6 mb-0 fw-bold"><i class="fa-solid fa-file-pen text-primary me-2"></i>Form Order Jasa Baru</span>
-              <span class="text-muted small">Semua field wajib diisi kecuali note</span>
-            </div>
-            <div class="card-body p-4">
-              <form id="orderForm">
-                <div class="row g-3">
-                  <div class="col-md-6">
-                    <label class="form-label fw-semibold">Tanggal Pekerjaan</label>
-                    <input type="date" id="tanggal" class="form-control form-control-lg fs-6" required>
-                  </div>
-                  <div class="col-md-6">
-                    <label class="form-label fw-semibold">Nama Customer</label>
-                    <input type="text" id="nama" class="form-control form-control-lg fs-6" placeholder="Contoh: Bpk. Ahmad" required>
-                  </div>
-                  <div class="col-md-6">
-                    <label class="form-label fw-semibold">No. WhatsApp</label>
-                    <input type="text" id="whatsapp" class="form-control form-control-lg fs-6" placeholder="08xxx / 628xxx" required>
-                    <small class="text-muted">Format otomatis dikonversi ke 628xxx</small>
-                  </div>
-                  <div class="col-md-6">
-                    <label class="form-label fw-semibold">Kecamatan</label>
-                    <input type="text" id="kecamatan" class="form-control form-control-lg fs-6" placeholder="Contoh: Sukajadi" required>
-                  </div>
-                  <div class="col-12">
-                    <label class="form-label fw-semibold">Alamat Lengkap</label>
-                    <textarea id="alamat" class="form-control" rows="3" placeholder="Jl. Merdeka No. 123..." required></textarea>
-                  </div>
-                  <div class="col-12">
-                    <label class="form-label fw-semibold">Catatan Tambahan (Optional)</label>
-                    <input type="text" id="note" class="form-control" placeholder="Toren 1000L, pipa mampet, dll.">
-                  </div>
-                  <div class="col-12 mt-4">
-                    <button type="submit" class="btn btn-primary-modern w-100 py-3 text-white fs-6" id="btnSubmitOrder">
-                      <i class="fa-solid fa-paper-plane me-2"></i> Simpan Orderan ke Database
-                    </button>
-                  </div>
-                </div>
-              </form>
-            </div>
-          </div>
-        </div>
-      </div>
-    </div>
-
-    <div class="tab-pane fade" id="tab-pending" role="tabpanel">
-      <div class="card card-modern">
-        <div class="card-header-modern">
-          <span class="h6 mb-0 fw-bold"><i class="fa-solid fa-list-check text-warning me-2"></i>Daftar Antrean Order PENDING</span>
-          <button class="btn btn-sm btn-outline-secondary rounded-pill" onclick="loadDashboard()">
-            <i class="fa-solid fa-rotate-right me-1"></i> Refresh List
-          </button>
-        </div>
-        <div class="card-body p-0 table-responsive">
-          <table class="table table-modern align-middle mb-0">
-            <thead>
-              <tr>
-                <th>Tanggal</th>
-                <th>Nama Customer</th>
-                <th>WhatsApp</th>
-                <th>Kecamatan</th>
-                <th>Alamat</th>
-                <th>Catatan</th>
-                <th class="text-center">Aksi Status</th>
-              </tr>
-            </thead>
-            <tbody id="pendingOrdersTable">
-              <tr><td colspan="7" class="text-center py-4 text-muted">Memuat data orderan...</td></tr>
-            </tbody>
-          </table>
-        </div>
-      </div>
-    </div>
-
-    <div class="tab-pane fade" id="tab-setoran" role="tabpanel">
-      <div class="row g-4">
-        <div class="col-12">
-          <h6 class="fw-bold text-uppercase text-muted mb-3"><i class="fa-solid fa-helmet-safety text-primary me-2"></i>Status Setoran Teknisi (55% Omset)</h6>
-          <div class="row g-3" id="teknisiCardsContainer">
-            <div class="col-12 text-muted">Belum ada data setoran teknisi.</div>
-          </div>
-        </div>
-
-        <div class="col-12 mt-4">
-          <h6 class="fw-bold text-uppercase text-muted mb-3"><i class="fa-solid fa-user-tie text-dark me-2"></i>Status Setoran Korlap (50% Omset) & Komisi (5%)</h6>
-          <div class="row g-3" id="korlapCardsContainer">
-            <div class="col-12 text-muted">Belum ada data setoran korlap.</div>
-          </div>
-        </div>
-      </div>
-    </div>
-
-    <div class="tab-pane fade" id="tab-analytics" role="tabpanel">
-      <div class="row g-4">
-        <div class="col-md-4">
-          <div class="card card-modern h-100">
-            <div class="card-header-modern bg-primary-subtle text-primary border-0">
-              <span class="fw-bold"><i class="fa-solid fa-crown me-2"></i>Top 10 Customer Value</span>
-            </div>
-            <div class="card-body p-0">
-              <ul class="list-group list-group-flush" id="topValueList">
-                <li class="list-group-item text-center py-3 text-muted">Tidak ada data</li>
-              </ul>
+            <div v-if="!form.customerId">
+              <label class="block text-slate-600 mb-1">No. Telepon / WA (Opsional)</label>
+              <input type="text" v-model="form.teleponCustomer" placeholder="0812xxx" class="w-full border rounded-lg p-2 bg-white border-slate-300">
             </div>
           </div>
         </div>
 
-        <div class="col-md-4">
-          <div class="card card-modern h-100">
-            <div class="card-header-modern bg-success-subtle text-success border-0">
-              <span class="fw-bold"><i class="fa-solid fa-repeat me-2"></i>Top 10 Repeat Order</span>
-            </div>
-            <div class="card-body p-0">
-              <ul class="list-group list-group-flush" id="topFreqList">
-                <li class="list-group-item text-center py-3 text-muted">Tidak ada data</li>
-              </ul>
-            </div>
-          </div>
+        <!-- Detail Order & Status -->
+        <div>
+          <label class="block text-slate-600 mb-1">Tanggal Transaksi *</label>
+          <input type="date" v-model="form.tanggal" required class="w-full border rounded-lg p-2 border-slate-300">
         </div>
-
-        <div class="col-md-4">
-          <div class="card card-modern h-100">
-            <div class="card-header-modern bg-info-subtle text-info border-0">
-              <span class="fw-bold"><i class="fa-solid fa-map-location-dot me-2"></i>Top 10 Sebaran Alamat</span>
-            </div>
-            <div class="card-body p-0">
-              <ul class="list-group list-group-flush" id="topKecamatanList">
-                <li class="list-group-item text-center py-3 text-muted">Tidak ada data</li>
-              </ul>
-            </div>
-          </div>
+        <div>
+          <label class="block text-slate-600 mb-1">Status Pekerjaan/Order *</label>
+          <select v-model="form.status" class="w-full border rounded-lg p-2 font-bold border-slate-300"
+            :class="{'text-amber-600': form.status === 'Proses', 'text-green-600': form.status === 'Selesai', 'text-red-600': form.status === 'Batal'}">
+            <option value="Proses">⏳ Dalam Proses</option>
+            <option value="Selesai">✅ Selesai / Sukses</option>
+            <option value="Batal">❌ Batal</option>
+          </select>
         </div>
-      </div>
-    </div>
-
-  </div>
-</div>
-
-<div class="modal fade" id="processModal" tabindex="-1">
-  <div class="modal-dialog modal-dialog-centered">
-    <div class="modal-content border-0 shadow-lg style-radius">
-      <div class="modal-header bg-light">
-        <h5 class="modal-title fw-bold"><i class="fa-solid fa-pen-to-square me-2 text-primary"></i>Update Status Orderan</h5>
-        <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
-      </div>
-      <div class="modal-body p-4">
-        <input type="hidden" id="modalRowIndex">
-        
-        <div class="mb-3">
-          <label class="form-label fw-semibold">Pilih Status Baru</label>
-          <select id="actionStatus" class="form-select form-select-lg fs-6" onchange="toggleModalFields()">
-            <option value="BERHASIL">✅ BERHASIL / SELESAI</option>
-            <option value="RESCHEDULE">📅 RESCHEDULE TANGGAL</option>
-            <option value="CANCEL">❌ CANCEL / BATAL</option>
+        <div>
+          <label class="block text-slate-600 mb-1">Jenis Pengerjaan *</label>
+          <select v-model="form.jenisOmset" class="w-full border rounded-lg p-2 border-slate-300">
+            <option value="Teknisi">Teknisi (Bagi Hasil Teknisi + Korlap)</option>
+            <option value="Korlap">Korlap (Omset Mandiri Korlap)</option>
           </select>
         </div>
 
-        <div id="berhasilFields">
-          <div class="mb-3">
-            <label class="form-label fw-semibold">Nama Teknisi Lapangan</label>
-            <input type="text" id="modalTeknisi" class="form-control" placeholder="Nama petugas teknisi">
+        <div>
+          <label class="block text-slate-600 mb-1">Korlap Penanggung Jawab *</label>
+          <select v-model="form.korlap" required class="w-full border rounded-lg p-2 border-slate-300">
+            <option value="" disabled>-- Pilih Korlap --</option>
+            <option v-for="k in korlapOptions" :key="k.nama" :value="k.nama">{{ k.nama }}</option>
+          </select>
+        </div>
+        <div v-if="form.jenisOmset === 'Teknisi'">
+          <label class="block text-slate-600 mb-1">Teknisi Pelaksana *</label>
+          <select v-model="form.teknisi" required class="w-full border rounded-lg p-2 border-slate-300">
+            <option value="" disabled>-- Pilih Teknisi --</option>
+            <option v-for="t in teknisiOptions" :key="t.nama" :value="t.nama">{{ t.nama }}</option>
+          </select>
+        </div>
+
+        <!-- Nilai Keuangan -->
+        <div>
+          <label class="block text-slate-600 mb-1">Total Omset / Biaya (Rp)</label>
+          <input type="number" v-model.number="form.omset" min="0" class="w-full border rounded-lg p-2 border-slate-300">
+        </div>
+        <div>
+          <label class="block text-slate-600 mb-1">Transfer Masuk (Rp)</label>
+          <input type="number" v-model.number="form.transfer" min="0" class="w-full border rounded-lg p-2 border-slate-300">
+        </div>
+        <div>
+          <label class="block text-slate-600 mb-1">Diskon / Potongan (Rp)</label>
+          <input type="number" v-model.number="form.diskon" min="0" class="w-full border rounded-lg p-2 border-slate-300">
+        </div>
+
+        <div class="sm:col-span-3 bg-slate-50 p-3 rounded-xl border border-slate-200 flex justify-between items-center">
+          <span class="text-slate-500 font-medium">Estimasi Setoran Pekerja (Kondisi Status Selesai):</span>
+          <span class="font-bold text-green-600 text-sm">{{ formatRupiah(hitungSetoranForm) }}</span>
+        </div>
+
+        <div class="sm:col-span-3 flex gap-2">
+          <button type="submit" :disabled="saving" class="bg-green-600 hover:bg-green-700 text-white font-medium px-5 py-2 rounded-lg transition disabled:opacity-50">
+            {{ saving ? 'Menyimpan...' : (isEditing ? 'Update Order Transaksi' : 'Simpan Order Transaksi') }}
+          </button>
+          <button v-if="isEditing" type="button" @click="resetForm" class="bg-slate-200 text-slate-700 font-medium px-5 py-2 rounded-lg">Batal Edit</button>
+        </div>
+      </form>
+    </main>
+
+    <!-- TAB 2: DAFTAR ORDER -->
+    <main v-show="activeTab === 'transactions'" class="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
+      <div class="p-4 border-b flex justify-between items-center">
+        <h2 class="text-sm font-bold text-slate-700">Daftar Job / Order Transaksi</h2>
+        <span class="text-xs text-slate-500">Total Transaksi: {{ transactions.length }}</span>
+      </div>
+      <div class="overflow-x-auto">
+        <table class="w-full text-left border-collapse text-xs">
+          <thead>
+            <tr class="bg-slate-50 border-b border-slate-200 text-slate-600 uppercase tracking-wider">
+              <th class="p-3">Tanggal</th>
+              <th class="p-3">Customer</th>
+              <th class="p-3">Pekerja</th>
+              <th class="p-3">Status</th>
+              <th class="p-3 text-right">Omset</th>
+              <th class="p-3 text-right">Transfer</th>
+              <th class="p-3 text-right">Diskon</th>
+              <th class="p-3 text-right">Setoran</th>
+              <th class="p-3 text-center">Aksi</th>
+            </tr>
+          </thead>
+          <tbody class="divide-y divide-slate-100">
+            <tr v-for="t in transactions" :key="t.id" class="hover:bg-slate-50/80">
+              <td class="p-3 whitespace-nowrap">{{ t.tanggal }}</td>
+              <td class="p-3">
+                <div class="font-semibold text-slate-800">{{ t.namaCustomer || '-' }}</div>
+                <div class="text-[10px] text-slate-400">{{ t.customerId }}</div>
+              </td>
+              <td class="p-3">
+                <div class="font-medium text-slate-700">{{ t.jenisOmset === 'Teknisi' ? t.teknisi : t.korlap }}</div>
+                <div class="text-[10px] text-slate-400">Korlap: {{ t.korlap }}</div>
+              </td>
+              <td class="p-3 whitespace-nowrap">
+                <span class="px-2 py-0.5 rounded-full text-[10px] font-bold"
+                  :class="{
+                    'bg-amber-100 text-amber-700': t.status === 'Proses',
+                    'bg-green-100 text-green-700': t.status === 'Selesai',
+                    'bg-red-100 text-red-700': t.status === 'Batal'
+                  }">
+                  {{ t.status }}
+                </span>
+              </td>
+              <td class="p-3 text-right font-medium">{{ formatRupiah(t.omset) }}</td>
+              <td class="p-3 text-right text-blue-600">{{ formatRupiah(t.transfer) }}</td>
+              <td class="p-3 text-right text-amber-600">{{ formatRupiah(t.diskon) }}</td>
+              <td class="p-3 text-right font-bold text-green-600">{{ formatRupiah(t.setoran) }}</td>
+              <td class="p-3 text-center space-x-1 whitespace-nowrap">
+                <button @click="editTransaction(t)" class="text-blue-600 hover:text-blue-800 font-medium px-1">Edit</button>
+                <button @click="deleteTransaction(t.id)" class="text-red-600 hover:text-red-800 font-medium px-1">Hapus</button>
+              </td>
+            </tr>
+            <tr v-if="transactions.length === 0">
+              <td colspan="9" class="p-6 text-center text-slate-400">Belum ada data transaksi pada periode ini.</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </main>
+
+    <!-- TAB 3: REKAP SETORAN PEKERJA -->
+    <main v-show="activeTab === 'rekap'" class="space-y-6">
+      <section class="grid grid-cols-1 sm:grid-cols-3 gap-4 text-xs">
+        <div class="bg-white p-4 rounded-xl border border-slate-200 shadow-sm">
+          <p class="text-slate-500 font-medium">Total Omset Sukses</p>
+          <p class="text-lg font-bold text-slate-800 mt-1">{{ formatRupiah(summary.totalOmset) }}</p>
+        </div>
+        <div class="bg-white p-4 rounded-xl border border-slate-200 shadow-sm">
+          <p class="text-slate-500 font-medium">Total Transfer Masuk</p>
+          <p class="text-lg font-bold text-blue-600 mt-1">{{ formatRupiah(summary.totalTransferMasuk) }}</p>
+        </div>
+        <div class="bg-white p-4 rounded-xl border border-slate-200 shadow-sm">
+          <p class="text-slate-500 font-medium">Est. Profit Perusahaan Periode Ini</p>
+          <p class="text-lg font-bold text-green-600 mt-1">{{ formatRupiah(summary.profitPerusahaanPeriode) }}</p>
+        </div>
+      </section>
+
+      <!-- Rekap Teknisi -->
+      <section class="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
+        <div class="p-4 border-b bg-slate-50">
+          <h3 class="text-xs font-bold text-slate-700 uppercase tracking-wider">Rekapitulasi Teknisi</h3>
+        </div>
+        <div class="overflow-x-auto">
+          <table class="w-full text-left border-collapse text-xs">
+            <thead>
+              <tr class="border-b border-slate-200 text-slate-500">
+                <th class="p-3">Teknisi</th>
+                <th class="p-3 text-right">Omset</th>
+                <th class="p-3 text-right">Hak Teknisi (45%)</th>
+                <th class="p-3 text-right">Setoran Periode Ini</th>
+                <th class="p-3 text-right">Setoran Lalu</th>
+                <th class="p-3 text-right">Total Setoran Akhir</th>
+                <th class="p-3 text-center">Aksi Pelunasan</th>
+              </tr>
+            </thead>
+            <tbody class="divide-y divide-slate-100">
+              <tr v-for="w in rekapTeknisi" :key="w.nama" class="hover:bg-slate-50/80">
+                <td class="p-3 font-semibold text-slate-800">{{ w.nama }}</td>
+                <td class="p-3 text-right">{{ formatRupiah(w.totalOmset) }}</td>
+                <td class="p-3 text-right text-blue-600">{{ formatRupiah(w.hakTeknisi) }}</td>
+                <td class="p-3 text-right">{{ formatRupiah(w.totalSetoranPeriodeIni) }}</td>
+                <td class="p-3 text-right text-amber-600">{{ formatRupiah(w.setoranSebelumnya) }}</td>
+                <td class="p-3 text-right font-bold text-green-600">{{ formatRupiah(w.totalSetoranAkhir) }}</td>
+                <td class="p-3 text-center space-x-1">
+                  <button @click="payWorker(w)" class="bg-green-600 hover:bg-green-700 text-white px-2.5 py-1 rounded text-[11px] font-medium">Bayar & Reset</button>
+                  <button v-if="w.hasPaymentLog" @click="cancelPayment(w.nama)" class="bg-amber-100 text-amber-800 hover:bg-amber-200 px-2 py-1 rounded text-[11px] font-medium">Batal Bayar</button>
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- Rekap Korlap -->
+      <section class="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
+        <div class="p-4 border-b bg-slate-50">
+          <h3 class="text-xs font-bold text-slate-700 uppercase tracking-wider">Rekapitulasi Korlap</h3>
+        </div>
+        <div class="overflow-x-auto">
+          <table class="w-full text-left border-collapse text-xs">
+            <thead>
+              <tr class="border-b border-slate-200 text-slate-500">
+                <th class="p-3">Korlap</th>
+                <th class="p-3 text-right">Omset Sendiri</th>
+                <th class="p-3 text-right">Komisi Korlap (5%)</th>
+                <th class="p-3 text-right">Setoran Periode Ini</th>
+                <th class="p-3 text-right">Setoran Lalu</th>
+                <th class="p-3 text-right">Total Setoran Akhir</th>
+                <th class="p-3 text-center">Aksi Pelunasan</th>
+              </tr>
+            </thead>
+            <tbody class="divide-y divide-slate-100">
+              <tr v-for="w in rekapKorlap" :key="w.nama" class="hover:bg-slate-50/80">
+                <td class="p-3 font-semibold text-slate-800">{{ w.nama }}</td>
+                <td class="p-3 text-right">{{ formatRupiah(w.omsetSendiri) }}</td>
+                <td class="p-3 text-right text-blue-600">{{ formatRupiah(w.komisiKorlap) }}</td>
+                <td class="p-3 text-right">{{ formatRupiah(w.totalSetoranPeriodeIni) }}</td>
+                <td class="p-3 text-right text-amber-600">{{ formatRupiah(w.setoranSebelumnya) }}</td>
+                <td class="p-3 text-right font-bold text-green-600">{{ formatRupiah(w.totalSetoranAkhir) }}</td>
+                <td class="p-3 text-center space-x-1">
+                  <button @click="payWorker(w)" class="bg-green-600 hover:bg-green-700 text-white px-2.5 py-1 rounded text-[11px] font-medium">Bayar & Reset</button>
+                  <button v-if="w.hasPaymentLog" @click="cancelPayment(w.nama)" class="bg-amber-100 text-amber-800 hover:bg-amber-200 px-2 py-1 rounded text-[11px] font-medium">Batal Bayar</button>
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+    </main>
+
+    <!-- TAB 4: REKAP THR -->
+    <main v-show="activeTab === 'thr'" class="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden space-y-4 p-4">
+      <div class="flex justify-between items-center border-b pb-3">
+        <div>
+          <h2 class="text-sm font-bold text-slate-700">Rekapitulasi Bonus THR Pekerja</h2>
+          <p class="text-xs text-slate-500">Bonus Rp 2.000 / transaksi pengerjaan + Saldo THR Awal</p>
+        </div>
+        <div class="text-right">
+          <span class="text-xs text-slate-500">Total Akumulasi THR:</span>
+          <p class="text-base font-bold text-indigo-600">{{ formatRupiah(totalBonusThr) }}</p>
+        </div>
+      </div>
+
+      <div class="overflow-x-auto">
+        <table class="w-full text-left border-collapse text-xs">
+          <thead>
+            <tr class="bg-slate-50 border-b border-slate-200 text-slate-600 uppercase tracking-wider">
+              <th class="p-3">Nama Pekerja</th>
+              <th class="p-3">Peran</th>
+              <th class="p-3 text-center">Jumlah Order (Sukses)</th>
+              <th class="p-3 text-right">Bonus Order (Rp 2.000)</th>
+              <th class="p-3 text-right">Saldo THR Awal</th>
+              <th class="p-3 text-right">Total Bonus THR</th>
+            </tr>
+          </thead>
+          <tbody class="divide-y divide-slate-100">
+            <tr v-for="t in rekapThr" :key="t.nama" class="hover:bg-slate-50/80">
+              <td class="p-3 font-semibold text-slate-800">{{ t.nama }}</td>
+              <td class="p-3 text-slate-500">{{ t.peran }}</td>
+              <td class="p-3 text-center font-bold text-blue-600">{{ t.jumlahTransaksi }}</td>
+              <td class="p-3 text-right">{{ formatRupiah(t.bonusDariTransaksi) }}</td>
+              <td class="p-3 text-right text-amber-600">{{ formatRupiah(t.bonusAwal) }}</td>
+              <td class="p-3 text-right font-bold text-indigo-600">{{ formatRupiah(t.totalBonusThr) }}</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </main>
+
+    <!-- TAB 5: MASTER PEKERJA & CUSTOMER -->
+    <main v-show="activeTab === 'master'" class="grid grid-cols-1 md:grid-cols-2 gap-6">
+      <!-- Master Pekerja -->
+      <section class="bg-white p-4 rounded-2xl shadow-sm border border-slate-200 space-y-4">
+        <h3 class="text-xs font-bold text-slate-700 uppercase tracking-wider border-b pb-2">Tambah Pekerja Baru</h3>
+        <form @submit.prevent="saveWorker" class="space-y-3 text-xs">
+          <div>
+            <label class="block text-slate-600 mb-1">Nama Pekerja *</label>
+            <input type="text" v-model="workerForm.nama" required class="w-full border rounded-lg p-2 border-slate-300">
           </div>
-          <div class="mb-3">
-            <label class="form-label fw-semibold">Nama Korlap</label>
-            <input type="text" id="modalKorlap" class="form-control" placeholder="Nama Koordinator Lapangan">
+          <div>
+            <label class="block text-slate-600 mb-1">Peran Pekerja *</label>
+            <select v-model="workerForm.peran" class="w-full border rounded-lg p-2 border-slate-300">
+              <option value="Teknisi">Teknisi</option>
+              <option value="Korlap">Korlap</option>
+            </select>
           </div>
-          <div class="row g-2 mb-3">
-            <div class="col-6">
-              <label class="form-label fw-semibold">Omset (Rp)</label>
-              <input type="number" id="modalOmset" class="form-control" value="0">
+          <div v-if="workerForm.peran === 'Teknisi'">
+            <label class="block text-slate-600 mb-1">Korlap Induk</label>
+            <select v-model="workerForm.korlapInduk" class="w-full border rounded-lg p-2 border-slate-300">
+              <option value="">-- Tanpa Korlap Induk --</option>
+              <option v-for="k in korlapOptions" :key="k.nama" :value="k.nama">{{ k.nama }}</option>
+            </select>
+          </div>
+          <div class="grid grid-cols-2 gap-2">
+            <div>
+              <label class="block text-slate-600 mb-1">Setoran Awal (Rp)</label>
+              <input type="number" v-model.number="workerForm.setoranAwal" class="w-full border rounded-lg p-2 border-slate-300">
             </div>
-            <div class="col-6">
-              <label class="form-label fw-semibold">Diskon (Rp)</label>
-              <input type="number" id="modalDiskon" class="form-control" value="0">
-              <small class="text-danger" style="font-size: 0.7rem;">*Ditanggung Owner</small>
+            <div>
+              <label class="block text-slate-600 mb-1">Bonus THR Awal (Rp)</label>
+              <input type="number" v-model.number="workerForm.bonusThrAwal" class="w-full border rounded-lg p-2 border-slate-300">
             </div>
           </div>
-        </div>
+          <button type="submit" class="bg-slate-800 hover:bg-slate-900 text-white font-medium px-4 py-2 rounded-lg w-full">Tambah Pekerja</button>
+        </form>
+      </section>
 
-        <div id="rescheduleFields" style="display:none;">
-          <div class="mb-3">
-            <label class="form-label fw-semibold">Tanggal Reschedule Baru</label>
-            <input type="date" id="modalRescheduleDate" class="form-control">
-            <small class="text-muted">Orderan akan otomatis dipindahkan ke tanggal ini di antrean.</small>
-          </div>
+      <!-- Master Customer -->
+      <section class="bg-white p-4 rounded-2xl shadow-sm border border-slate-200 space-y-4">
+        <h3 class="text-xs font-bold text-slate-700 uppercase tracking-wider border-b pb-2">Daftar Customer</h3>
+        <div class="overflow-y-auto max-h-80 border rounded-xl">
+          <table class="w-full text-left border-collapse text-xs">
+            <thead>
+              <tr class="bg-slate-50 border-b border-slate-200 text-slate-500">
+                <th class="p-2">ID</th>
+                <th class="p-2">Nama</th>
+                <th class="p-2">Telepon</th>
+              </tr>
+            </thead>
+            <tbody class="divide-y divide-slate-100">
+              <tr v-for="c in customers" :key="c.id">
+                <td class="p-2 text-slate-400 text-[10px]">{{ c.id }}</td>
+                <td class="p-2 font-medium text-slate-800">{{ c.nama }}</td>
+                <td class="p-2 text-slate-600">{{ c.telepon || '-' }}</td>
+              </tr>
+            </tbody>
+          </table>
         </div>
-      </div>
-      <div class="modal-footer bg-light">
-        <button type="button" class="btn btn-secondary rounded-pill px-4" data-bs-dismiss="modal">Batal</button>
-        <button type="button" class="btn btn-primary-modern rounded-pill px-4" onclick="submitStatusUpdate()">Simpan Perubahan</button>
-      </div>
-    </div>
+      </section>
+    </main>
+
   </div>
-</div>
 
-<div class="modal fade" id="configModal" tabindex="-1">
-  <div class="modal-dialog modal-dialog-centered">
-    <div class="modal-content">
-      <div class="modal-header">
-        <h5 class="modal-title fw-bold"><i class="fa-solid fa-link me-2 text-primary"></i>Pengaturan URL Google Apps Script</h5>
-        <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
-      </div>
-      <div class="modal-body">
-        <p class="small text-muted">Masukkan URL Web App hasil Deployment Google Apps Script Anda untuk menghubungkan antarmuka ini secara langsung ke Google Sheets.</p>
-        <div class="mb-3">
-          <label class="form-label fw-semibold">URL Web App (exec)</label>
-          <input type="url" id="gasUrlInput" class="form-control" placeholder="https://script.google.com/macros/s/AKfycb.../exec">
-        </div>
-      </div>
-      <div class="modal-footer">
-        <button type="button" class="btn btn-primary-modern rounded-pill px-4" onclick="saveGasUrl()">Simpan & Hubungkan</button>
-      </div>
-    </div>
-  </div>
-</div>
+  <script>
+    // =========================================================================
+    // TEMPELKAN URL APPS SCRIPT ANDA DI BAWAH INI:
+    // =========================================================================
+    const SCRIPT_URL = 'https://script.google.com/macros/s/AKfycbzI_YOUR_DEPLOYMENT_ID_HERE/exec';
 
-<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
-<script>
-  let GAS_URL = localStorage.getItem('GAS_URL') || '';
-  let modalInstance, configModalInstance;
+    const { createApp } = Vue;
 
-  document.addEventListener('DOMContentLoaded', () => {
-    modalInstance = new bootstrap.Modal(document.getElementById('processModal'));
-    configModalInstance = new bootstrap.Modal(document.getElementById('configModal'));
-    
-    document.getElementById('tanggal').value = new Date().toISOString().split('T')[0];
-    
-    updateUrlDisplay();
-    if(GAS_URL) {
-      loadDashboard();
-    } else {
-      openConfigModal();
-    }
-  });
+    createApp({
+      data() {
+        return {
+          activeTab: 'input',
+          loading: false,
+          saving: false,
+          toast: { show: false, message: '', isError: false },
+          filter: { startDate: '', endDate: '', worker: '' },
+          
+          form: {
+            id: null,
+            tanggal: new Date().toISOString().slice(0, 10),
+            customerId: '',
+            namaCustomer: '',
+            teleponCustomer: '',
+            jenisOmset: 'Teknisi',
+            korlap: '',
+            teknisi: '',
+            status: 'Selesai',
+            omset: 0,
+            transfer: 0,
+            diskon: 0
+          },
 
-  function updateUrlDisplay() {
-    const display = document.getElementById('urlDisplay');
-    const badge = document.getElementById('connStatusBadge');
-    if (GAS_URL) {
-      display.innerText = "URL Endpoint: " + GAS_URL.substring(0, 45) + "...";
-      badge.className = "badge bg-success-subtle text-success border border-success-subtle px-3 py-2 rounded-pill";
-      badge.innerHTML = `<i class="fa-solid fa-circle text-success me-1 fs-6"></i> Terkoneksi GAS`;
-    } else {
-      display.innerText = "URL Endpoint: Belum Terhubung";
-      badge.className = "badge bg-danger-subtle text-danger border border-danger-subtle px-3 py-2 rounded-pill";
-      badge.innerHTML = `<i class="fa-solid fa-circle-exclamation text-danger me-1 fs-6"></i> Terputus`;
-    }
-  }
+          workerForm: { nama: '', peran: 'Teknisi', korlapInduk: '', setoranAwal: 0, bonusThrAwal: 0 },
 
-  function openConfigModal() {
-    document.getElementById('gasUrlInput').value = GAS_URL;
-    configModalInstance.show();
-  }
+          transactions: [],
+          workers: [],
+          customers: [],
+          rekapTeknisi: [],
+          rekapKorlap: [],
+          rekapThr: [],
+          totalBonusThr: 0,
+          summary: { totalOmset: 0, totalTransferMasuk: 0, totalOwnerShare: 0, totalSetoranAkhirAll: 0, profitPerusahaanPeriode: 0 }
+        };
+      },
+      computed: {
+        korlapOptions() { return this.workers.filter(w => w.peran === 'Korlap'); },
+        teknisiOptions() { return this.workers.filter(w => w.peran === 'Teknisi'); },
+        isEditing() { return !!this.form.id; },
+        hitungSetoranForm() {
+          if (this.form.status === 'Batal') return 0;
+          const omset = Number(this.form.omset) || 0;
+          const persen = this.form.jenisOmset === 'Teknisi' ? 0.55 : 0.50;
+          return (omset * persen) - (Number(this.form.diskon) || 0) - (Number(this.form.transfer) || 0);
+        }
+      },
+      methods: {
+        showToast(message, isError = false) {
+          this.toast = { show: true, message, isError };
+          setTimeout(() => { this.toast.show = false; }, 3500);
+        },
+        formatRupiah(val) {
+          return new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR', maximumFractionDigits: 0 }).format(val || 0);
+        },
+        onCustomerChange() {
+          const cust = this.customers.find(c => c.id === this.form.customerId);
+          if (cust) {
+            this.form.namaCustomer = cust.nama;
+            this.form.teleponCustomer = cust.telepon;
+          } else {
+            this.form.namaCustomer = '';
+            this.form.teleponCustomer = '';
+          }
+        },
+        async loadData() {
+          this.loading = true;
+          try {
+            const query = new URLSearchParams({
+              action: 'getData',
+              startDate: this.filter.startDate,
+              endDate: this.filter.endDate,
+              worker: this.filter.worker
+            }).toString();
 
-  function saveGasUrl() {
-    const url = document.getElementById('gasUrlInput').value.trim();
-    if(!url) return alert('Masukkan URL yang valid!');
-    GAS_URL = url;
-    localStorage.setItem('GAS_URL', url);
-    updateUrlDisplay();
-    configModalInstance.hide();
-    loadDashboard();
-  }
+            const res = await fetch(`${SCRIPT_URL}?${query}`);
+            const json = await res.json();
 
-  function apiCall(action, payload = {}) {
-    if (!GAS_URL) {
-      alert('Silakan setel URL App Script terlebih dahulu pada tombol Pengaturan Koneksi!');
-      openConfigModal();
-      return Promise.reject('No GAS URL');
-    }
+            if (json.error) throw new Error(json.error);
 
-    return fetch(GAS_URL, {
-      method: 'POST',
-      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-      body: JSON.stringify({ action, ...payload })
-    })
-    .then(res => res.json())
-    .catch(err => {
-      console.error(err);
-      alert('Gagal terhubung ke Google Apps Script! Periksa kembali URL Deployment dan koneksi Anda.');
-    });
-  }
+            this.transactions = json.transactions || [];
+            this.workers = json.workers || [];
+            this.customers = json.customers || [];
+            this.rekapTeknisi = json.rekapTeknisi || [];
+            this.rekapKorlap = json.rekapKorlap || [];
+            this.rekapThr = json.rekapThr || [];
+            this.totalBonusThr = json.totalBonusThr || 0;
+            this.summary = json.summary || this.summary;
+          } catch (err) {
+            this.showToast('Gagal terhubung ke Google Apps Script: ' + err.message, true);
+          } finally {
+            this.loading = false;
+          }
+        },
+        async apiPost(action, payload) {
+          // Menggunakan 'text/plain' untuk menghindari blokir CORS Google Apps Script
+          const res = await fetch(SCRIPT_URL, {
+            method: 'POST',
+            headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+            body: JSON.stringify({ action, ...payload })
+          });
+          return await res.json();
+        },
+        async submitTransaction() {
+          this.saving = true;
+          try {
+            let custId = this.form.customerId;
+            if (!custId && this.form.namaCustomer) {
+              const resCust = await this.apiPost('saveCustomer', { data: { nama: this.form.namaCustomer, telepon: this.form.teleponCustomer } });
+              if (resCust.id) custId = resCust.id;
+            }
 
-  function testConnection() {
-    loadDashboard();
-  }
+            const res = await this.apiPost('saveTransaction', { data: { ...this.form, customerId: custId } });
+            if (res.error) throw new Error(res.error);
 
-  document.getElementById('orderForm').addEventListener('submit', function(e) {
-    e.preventDefault();
-    const btn = document.getElementById('btnSubmitOrder');
-    btn.disabled = true;
-    btn.innerHTML = `<i class="fa-solid fa-spinner fa-spin me-2"></i> Menyimpan...`;
-
-    const data = {
-      tanggal: document.getElementById('tanggal').value,
-      nama: document.getElementById('nama').value,
-      whatsapp: document.getElementById('whatsapp').value,
-      alamat: document.getElementById('alamat').value,
-      kecamatan: document.getElementById('kecamatan').value,
-      note: document.getElementById('note').value
-    };
-    
-    apiCall('addOrder', data).then(res => {
-      btn.disabled = false;
-      btn.innerHTML = `<i class="fa-solid fa-paper-plane me-2"></i> Simpan Orderan ke Database`;
-      if(res && res.status === 'success') {
-        alert(res.message);
-        document.getElementById('orderForm').reset();
+            this.showToast('Order transaksi berhasil disimpan');
+            this.resetForm();
+            this.loadData();
+          } catch (err) {
+            this.showToast(err.message, true);
+          } finally {
+            this.saving = false;
+          }
+        },
+        editTransaction(t) {
+          this.form = { ...t, customerId: t.customerId || '', teleponCustomer: '' };
+          this.activeTab = 'input';
+        },
+        async deleteTransaction(id) {
+          if (!confirm('Yakin ingin menghapus order ini?')) return;
+          try {
+            const res = await this.apiPost('deleteTransaction', { id });
+            if (res.error) throw new Error(res.error);
+            this.showToast('Order dihapus');
+            this.loadData();
+          } catch (err) {
+            this.showToast(err.message, true);
+          }
+        },
+        resetForm() {
+          this.form = {
+            id: null,
+            tanggal: new Date().toISOString().slice(0, 10),
+            customerId: '',
+            namaCustomer: '',
+            teleponCustomer: '',
+            jenisOmset: 'Teknisi',
+            korlap: '',
+            teknisi: '',
+            status: 'Selesai',
+            omset: 0,
+            transfer: 0,
+            diskon: 0
+          };
+        },
+        async saveWorker() {
+          try {
+            const res = await this.apiPost('saveWorker', { data: this.workerForm });
+            if (res.error) throw new Error(res.error);
+            this.showToast('Pekerja baru disimpan');
+            this.workerForm = { nama: '', peran: 'Teknisi', korlapInduk: '', setoranAwal: 0, bonusThrAwal: 0 };
+            this.loadData();
+          } catch (err) {
+            this.showToast(err.message, true);
+          }
+        },
+        async payWorker(w) {
+          const dibayar = prompt(`Proses Pelunasan untuk ${w.nama}.\nTotal Setoran Akhir: ${this.formatRupiah(w.totalSetoranAkhir)}\n\nMasukkan Jumlah Pembayaran/Setoran Diterima:`, w.totalSetoranAkhir);
+          if (dibayar === null) return;
+          
+          const sisaSetoran = w.totalSetoranAkhir - (Number(dibayar) || 0);
+          try {
+            const res = await this.apiPost('updateWorkerBalance', { nama: w.nama, setoranSebelumnya: sisaSetoran, dibayar: Number(dibayar) || 0 });
+            if (res.error) throw new Error(res.error);
+            this.showToast(`Setoran ${w.nama} berhasil di-reset. Sisa saldo setoran: ${this.formatRupiah(sisaSetoran)}`);
+            this.loadData();
+          } catch (err) {
+            this.showToast(err.message, true);
+          }
+        },
+        async cancelPayment(nama) {
+          if (!confirm(`Batalkan pelunasan terakhir untuk ${nama}?`)) return;
+          try {
+            const res = await this.apiPost('cancelLastPayment', { nama });
+            if (res.error) throw new Error(res.error);
+            this.showToast('Pelunasan dibatalkan');
+            this.loadData();
+          } catch (err) {
+            this.showToast(err.message, true);
+          }
+        }
+      },
+      mounted() {
+        this.loadData();
+      }
+    }).mount('#app');
+  </script>
+</body>
+</html>

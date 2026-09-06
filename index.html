@@ -3,115 +3,421 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Sistem Cuci Toren</title>
+  <title>CuciToren Pro - Sistem Manajemen Jasa</title>
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
   <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
-</head>
-<body class="bg-light">
+  
+  <style>
+    :root {
+      --primary: #2563eb;
+      --primary-dark: #1d4ed8;
+      --secondary: #64748b;
+      --success: #10b981;
+      --warning: #f59e0b;
+      --danger: #ef4444;
+      --bg-body: #f8fafc;
+      --card-bg: #ffffff;
+      --text-main: #0f172a;
+      --border-color: #e2e8f0;
+    }
 
-<nav class="navbar navbar-expand-lg navbar-dark bg-primary mb-4">
-  <div class="container">
-    <a class="navbar-brand fw-bold" href="#">CuciToren Management System</a>
+    body {
+      font-family: 'Plus Jakarta Sans', sans-serif;
+      background-color: var(--bg-body);
+      color: var(--text-main);
+      min-height: 100vh;
+    }
+
+    /* Navbar Styling */
+    .navbar-custom {
+      background: linear-gradient(135deg, #1e293b 0%, #0f172a 100%);
+      padding: 1rem 1.5rem;
+      box-shadow: 0 4px 20px rgba(0,0,0,0.08);
+    }
+    .navbar-brand {
+      font-weight: 700;
+      font-size: 1.25rem;
+      letter-spacing: -0.5px;
+    }
+
+    /* Modern Tabs Styling */
+    .nav-tabs-custom {
+      border-bottom: 2px solid var(--border-color);
+      gap: 0.5rem;
+    }
+    .nav-tabs-custom .nav-link {
+      border: none;
+      color: var(--secondary);
+      font-weight: 600;
+      padding: 0.75rem 1.25rem;
+      border-radius: 10px 10px 0 0;
+      transition: all 0.2s ease;
+      display: flex;
+      align-items: center;
+      gap: 0.5rem;
+    }
+    .nav-tabs-custom .nav-link:hover {
+      color: var(--primary);
+      background-color: rgba(37, 99, 235, 0.05);
+    }
+    .nav-tabs-custom .nav-link.active {
+      color: var(--primary);
+      background-color: transparent;
+      border-bottom: 3px solid var(--primary);
+    }
+
+    /* Modern Cards */
+    .card-modern {
+      background: var(--card-bg);
+      border: 1px solid var(--border-color);
+      border-radius: 16px;
+      box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.05), 0 2px 4px -1px rgba(0, 0, 0, 0.03);
+      transition: transform 0.2s ease, box-shadow 0.2s ease;
+    }
+    .card-modern:hover {
+      box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.08);
+    }
+    .card-header-modern {
+      background: transparent;
+      border-bottom: 1px solid var(--border-color);
+      padding: 1.25rem 1.5rem;
+      font-weight: 700;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    /* Table Styling */
+    .table-modern th {
+      background-color: #f1f5f9;
+      color: #475569;
+      font-weight: 600;
+      text-transform: uppercase;
+      font-size: 0.75rem;
+      letter-spacing: 0.5px;
+      padding: 0.85rem 1rem;
+      border: none;
+    }
+    .table-modern td {
+      padding: 1rem;
+      vertical-align: middle;
+      border-bottom: 1px solid var(--border-color);
+    }
+
+    /* Stats Card Modern */
+    .stat-card {
+      padding: 1.25rem;
+      border-radius: 14px;
+      background: #ffffff;
+      border: 1px solid var(--border-color);
+    }
+    .stat-icon {
+      width: 48px;
+      height: 48px;
+      border-radius: 12px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 1.25rem;
+    }
+
+    .btn-primary-modern {
+      background-color: var(--primary);
+      border-color: var(--primary);
+      font-weight: 600;
+      padding: 0.6rem 1.25rem;
+      border-radius: 10px;
+    }
+    .btn-primary-modern:hover {
+      background-color: var(--primary-dark);
+    }
+  </style>
+</head>
+<body>
+
+<nav class="navbar navbar-expand-lg navbar-dark navbar-custom">
+  <div class="container-fluid">
+    <a class="navbar-brand d-flex align-items-center gap-2" href="#">
+      <i class="fa-solid fa-faucet-drip text-info"></i>
+      <span>CuciToren<span class="text-info">PRO</span></span>
+    </a>
+    <div class="d-flex align-items-center gap-2">
+      <span class="badge bg-success-subtle text-success border border-success-subtle px-3 py-2 rounded-pill" id="connStatusBadge">
+        <i class="fa-solid fa-circle text-success me-1 fs-6"></i> Terkoneksi GAS
+      </span>
+    </div>
   </div>
 </nav>
 
-<div class="container pb-5">
-  <div class="row g-4">
-    <!-- Form Input Order Baru -->
-    <div class="col-md-4">
-      <div class="card shadow-sm">
-        <div class="card-header bg-dark text-white fw-bold">Input Order Baru</div>
-        <div class="card-body">
-          <form id="orderForm">
-            <div class="mb-2"><label class="form-label">Tanggal</label><input type="date" id="tanggal" class="form-control" required></div>
-            <div class="mb-2"><label class="form-label">Nama Customer</label><input type="text" id="nama" class="form-control" required></div>
-            <div class="mb-2"><label class="form-label">No. WhatsApp</label><input type="text" id="whatsapp" class="form-control" placeholder="08xxx / 628xxx" required></div>
-            <div class="mb-2"><label class="form-label">Alamat Lengkap</label><textarea id="alamat" class="form-control" rows="2" required></textarea></div>
-            <div class="mb-2"><label class="form-label">Kecamatan</label><input type="text" id="kecamatan" class="form-control" required></div>
-            <div class="mb-2"><label class="form-label">Catatan/Note</label><input type="text" id="note" class="form-control"></div>
-            <button type="submit" class="btn btn-primary w-100 mt-2" id="btnSubmitOrder">Simpan Order</button>
-          </form>
+<div class="container-fluid px-4 py-4">
+
+  <div class="card card-modern mb-4">
+    <div class="card-body p-3">
+      <div class="row align-items-center g-3">
+        <div class="col-md-7">
+          <div class="d-flex align-items-center gap-3">
+            <div class="stat-icon bg-primary-subtle text-primary">
+              <i class="fa-solid fa-link"></i>
+            </div>
+            <div>
+              <h6 class="mb-0 fw-bold">Konfigurasi Endpoint Google Apps Script (GAS)</h6>
+              <small class="text-muted" id="urlDisplay">URL: Belum dikonfigurasi</small>
+            </div>
+          </div>
+        </div>
+        <div class="col-md-5 text-md-end">
+          <button class="btn btn-outline-primary rounded-pill px-3 me-2" onclick="openConfigModal()">
+            <i class="fa-solid fa-gear me-1"></i> Pengaturan Koneksi
+          </button>
+          <button class="btn btn-primary-modern" onclick="testConnection()">
+            <i class="fa-solid fa-rotate me-1"></i> Tes & Sync Data
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <ul class="nav nav-tabs nav-tabs-custom mb-4" id="mainTab" role="tablist">
+    <li class="nav-item" role="presentation">
+      <button class="nav-link active" id="input-tab" data-bs-toggle="tab" data-bs-target="#tab-input" type="button" role="tab">
+        <i class="fa-solid fa-circle-plus"></i> Input Order Baru
+      </button>
+    </li>
+    <li class="nav-item" role="presentation">
+      <button class="nav-link" id="pending-tab" data-bs-toggle="tab" data-bs-target="#tab-pending" type="button" role="tab">
+        <i class="fa-solid fa-clock-rotate-left"></i> Antrean Order <span class="badge bg-warning text-dark ms-1" id="pendingCountBadge">0</span>
+      </button>
+    </li>
+    <li class="nav-item" role="presentation">
+      <button class="nav-link" id="setoran-tab" data-bs-toggle="tab" data-bs-target="#tab-setoran" type="button" role="tab">
+        <i class="fa-solid fa-wallet"></i> Setoran & Komisi
+      </button>
+    </li>
+    <li class="nav-item" role="presentation">
+      <button class="nav-link" id="analytics-tab" data-bs-toggle="tab" data-bs-target="#tab-analytics" type="button" role="tab">
+        <i class="fa-solid fa-chart-pie"></i> Ringkasan & Customer Top 10
+      </button>
+    </li>
+  </ul>
+
+  <div class="tab-content" id="mainTabContent">
+    
+    <div class="tab-pane fade show active" id="tab-input" role="tabpanel">
+      <div class="row justify-content-center">
+        <div class="col-lg-8">
+          <div class="card card-modern">
+            <div class="card-header-modern">
+              <span class="h6 mb-0 fw-bold"><i class="fa-solid fa-file-pen text-primary me-2"></i>Form Order Jasa Baru</span>
+              <span class="text-muted small">Semua field wajib diisi kecuali note</span>
+            </div>
+            <div class="card-body p-4">
+              <form id="orderForm">
+                <div class="row g-3">
+                  <div class="col-md-6">
+                    <label class="form-label fw-semibold">Tanggal Pekerjaan</label>
+                    <input type="date" id="tanggal" class="form-control form-control-lg fs-6" required>
+                  </div>
+                  <div class="col-md-6">
+                    <label class="form-label fw-semibold">Nama Customer</label>
+                    <input type="text" id="nama" class="form-control form-control-lg fs-6" placeholder="Contoh: Bpk. Ahmad" required>
+                  </div>
+                  <div class="col-md-6">
+                    <label class="form-label fw-semibold">No. WhatsApp</label>
+                    <input type="text" id="whatsapp" class="form-control form-control-lg fs-6" placeholder="08xxx / 628xxx" required>
+                    <small class="text-muted">Format otomatis dikonversi ke 628xxx</small>
+                  </div>
+                  <div class="col-md-6">
+                    <label class="form-label fw-semibold">Kecamatan</label>
+                    <input type="text" id="kecamatan" class="form-control form-control-lg fs-6" placeholder="Contoh: Sukajadi" required>
+                  </div>
+                  <div class="col-12">
+                    <label class="form-label fw-semibold">Alamat Lengkap</label>
+                    <textarea id="alamat" class="form-control" rows="3" placeholder="Jl. Merdeka No. 123..." required></textarea>
+                  </div>
+                  <div class="col-12">
+                    <label class="form-label fw-semibold">Catatan Tambahan (Optional)</label>
+                    <input type="text" id="note" class="form-control" placeholder="Toren 1000L, pipa mampet, dll.">
+                  </div>
+                  <div class="col-12 mt-4">
+                    <button type="submit" class="btn btn-primary-modern w-100 py-3 text-white fs-6" id="btnSubmitOrder">
+                      <i class="fa-solid fa-paper-plane me-2"></i> Simpan Orderan ke Database
+                    </button>
+                  </div>
+                </div>
+              </form>
+            </div>
+          </div>
         </div>
       </div>
     </div>
 
-    <!-- Data Setoran & Komisi Cards -->
-    <div class="col-md-8">
-      <div class="card shadow-sm mb-4">
-        <div class="card-header bg-success text-white fw-bold">Ringkasan Setoran & Komisi</div>
-        <div class="card-body">
-          <div class="row" id="cardsContainer"></div>
+    <div class="tab-pane fade" id="tab-pending" role="tabpanel">
+      <div class="card card-modern">
+        <div class="card-header-modern">
+          <span class="h6 mb-0 fw-bold"><i class="fa-solid fa-list-check text-warning me-2"></i>Daftar Antrean Order PENDING</span>
+          <button class="btn btn-sm btn-outline-secondary rounded-pill" onclick="loadDashboard()">
+            <i class="fa-solid fa-rotate-right me-1"></i> Refresh List
+          </button>
         </div>
-      </div>
-
-      <!-- Antrean Pending Order -->
-      <div class="card shadow-sm">
-        <div class="card-header bg-warning text-dark fw-bold">Daftar Antrean Order (Pending)</div>
-        <div class="card-body table-responsive">
-          <table class="table table-bordered table-sm">
+        <div class="card-body p-0 table-responsive">
+          <table class="table table-modern align-middle mb-0">
             <thead>
               <tr>
-                <th>Tgl</th><th>Nama</th><th>WA</th><th>Kecamatan</th><th>Aksi</th>
+                <th>Tanggal</th>
+                <th>Nama Customer</th>
+                <th>WhatsApp</th>
+                <th>Kecamatan</th>
+                <th>Alamat</th>
+                <th>Catatan</th>
+                <th class="text-center">Aksi Status</th>
               </tr>
             </thead>
-            <tbody id="pendingOrdersTable"></tbody>
+            <tbody id="pendingOrdersTable">
+              <tr><td colspan="7" class="text-center py-4 text-muted">Memuat data orderan...</td></tr>
+            </tbody>
           </table>
         </div>
       </div>
     </div>
-  </div>
 
-  <!-- Top 10 Summary Section -->
-  <div class="row mt-5">
-    <div class="col-md-4">
-      <div class="card shadow-sm">
-        <div class="card-header bg-info text-white fw-bold">Top 10 Value Customer</div>
-        <ul class="list-group list-group-flush" id="topValueList"></ul>
+    <div class="tab-pane fade" id="tab-setoran" role="tabpanel">
+      <div class="row g-4">
+        <div class="col-12">
+          <h6 class="fw-bold text-uppercase text-muted mb-3"><i class="fa-solid fa-helmet-safety text-primary me-2"></i>Status Setoran Teknisi (55% Omset)</h6>
+          <div class="row g-3" id="teknisiCardsContainer">
+            <div class="col-12 text-muted">Belum ada data setoran teknisi.</div>
+          </div>
+        </div>
+
+        <div class="col-12 mt-4">
+          <h6 class="fw-bold text-uppercase text-muted mb-3"><i class="fa-solid fa-user-tie text-dark me-2"></i>Status Setoran Korlap (50% Omset) & Komisi (5%)</h6>
+          <div class="row g-3" id="korlapCardsContainer">
+            <div class="col-12 text-muted">Belum ada data setoran korlap.</div>
+          </div>
+        </div>
       </div>
     </div>
-    <div class="col-md-4">
-      <div class="card shadow-sm">
-        <div class="card-header bg-info text-white fw-bold">Top 10 Repeat Order</div>
-        <ul class="list-group list-group-flush" id="topFreqList"></ul>
+
+    <div class="tab-pane fade" id="tab-analytics" role="tabpanel">
+      <div class="row g-4">
+        <div class="col-md-4">
+          <div class="card card-modern h-100">
+            <div class="card-header-modern bg-primary-subtle text-primary border-0">
+              <span class="fw-bold"><i class="fa-solid fa-crown me-2"></i>Top 10 Customer Value</span>
+            </div>
+            <div class="card-body p-0">
+              <ul class="list-group list-group-flush" id="topValueList">
+                <li class="list-group-item text-center py-3 text-muted">Tidak ada data</li>
+              </ul>
+            </div>
+          </div>
+        </div>
+
+        <div class="col-md-4">
+          <div class="card card-modern h-100">
+            <div class="card-header-modern bg-success-subtle text-success border-0">
+              <span class="fw-bold"><i class="fa-solid fa-repeat me-2"></i>Top 10 Repeat Order</span>
+            </div>
+            <div class="card-body p-0">
+              <ul class="list-group list-group-flush" id="topFreqList">
+                <li class="list-group-item text-center py-3 text-muted">Tidak ada data</li>
+              </ul>
+            </div>
+          </div>
+        </div>
+
+        <div class="col-md-4">
+          <div class="card card-modern h-100">
+            <div class="card-header-modern bg-info-subtle text-info border-0">
+              <span class="fw-bold"><i class="fa-solid fa-map-location-dot me-2"></i>Top 10 Sebaran Alamat</span>
+            </div>
+            <div class="card-body p-0">
+              <ul class="list-group list-group-flush" id="topKecamatanList">
+                <li class="list-group-item text-center py-3 text-muted">Tidak ada data</li>
+              </ul>
+            </div>
+          </div>
+        </div>
       </div>
     </div>
-    <div class="col-md-4">
-      <div class="card shadow-sm">
-        <div class="card-header bg-info text-white fw-bold">Top 10 Sebaran Kecamatan</div>
-        <ul class="list-group list-group-flush" id="topKecamatanList"></ul>
+
+  </div>
+</div>
+
+<div class="modal fade" id="processModal" tabindex="-1">
+  <div class="modal-dialog modal-dialog-centered">
+    <div class="modal-content border-0 shadow-lg style-radius">
+      <div class="modal-header bg-light">
+        <h5 class="modal-title fw-bold"><i class="fa-solid fa-pen-to-square me-2 text-primary"></i>Update Status Orderan</h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+      </div>
+      <div class="modal-body p-4">
+        <input type="hidden" id="modalRowIndex">
+        
+        <div class="mb-3">
+          <label class="form-label fw-semibold">Pilih Status Baru</label>
+          <select id="actionStatus" class="form-select form-select-lg fs-6" onchange="toggleModalFields()">
+            <option value="BERHASIL">✅ BERHASIL / SELESAI</option>
+            <option value="RESCHEDULE">📅 RESCHEDULE TANGGAL</option>
+            <option value="CANCEL">❌ CANCEL / BATAL</option>
+          </select>
+        </div>
+
+        <div id="berhasilFields">
+          <div class="mb-3">
+            <label class="form-label fw-semibold">Nama Teknisi Lapangan</label>
+            <input type="text" id="modalTeknisi" class="form-control" placeholder="Nama petugas teknisi">
+          </div>
+          <div class="mb-3">
+            <label class="form-label fw-semibold">Nama Korlap</label>
+            <input type="text" id="modalKorlap" class="form-control" placeholder="Nama Koordinator Lapangan">
+          </div>
+          <div class="row g-2 mb-3">
+            <div class="col-6">
+              <label class="form-label fw-semibold">Omset (Rp)</label>
+              <input type="number" id="modalOmset" class="form-control" value="0">
+            </div>
+            <div class="col-6">
+              <label class="form-label fw-semibold">Diskon (Rp)</label>
+              <input type="number" id="modalDiskon" class="form-control" value="0">
+              <small class="text-danger" style="font-size: 0.7rem;">*Ditanggung Owner</small>
+            </div>
+          </div>
+        </div>
+
+        <div id="rescheduleFields" style="display:none;">
+          <div class="mb-3">
+            <label class="form-label fw-semibold">Tanggal Reschedule Baru</label>
+            <input type="date" id="modalRescheduleDate" class="form-control">
+            <small class="text-muted">Orderan akan otomatis dipindahkan ke tanggal ini di antrean.</small>
+          </div>
+        </div>
+      </div>
+      <div class="modal-footer bg-light">
+        <button type="button" class="btn btn-secondary rounded-pill px-4" data-bs-dismiss="modal">Batal</button>
+        <button type="button" class="btn btn-primary-modern rounded-pill px-4" onclick="submitStatusUpdate()">Simpan Perubahan</button>
       </div>
     </div>
   </div>
 </div>
 
-<!-- Modal Process Status Order -->
-<div class="modal fade" id="processModal" tabindex="-1">
-  <div class="modal-dialog">
+<div class="modal fade" id="configModal" tabindex="-1">
+  <div class="modal-dialog modal-dialog-centered">
     <div class="modal-content">
-      <div class="modal-header"><h5 class="modal-title">Update Status Order</h5></div>
+      <div class="modal-header">
+        <h5 class="modal-title fw-bold"><i class="fa-solid fa-link me-2 text-primary"></i>Pengaturan URL Google Apps Script</h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+      </div>
       <div class="modal-body">
-        <input type="hidden" id="modalRowIndex">
+        <p class="small text-muted">Masukkan URL Web App hasil Deployment Google Apps Script Anda untuk menghubungkan antarmuka ini secara langsung ke Google Sheets.</p>
         <div class="mb-3">
-          <label class="form-label">Pilih Action Status</label>
-          <select id="actionStatus" class="form-select" onchange="toggleModalFields()">
-            <option value="BERHASIL">BERHASIL</option>
-            <option value="RESCHEDULE">RESCHEDULE</option>
-            <option value="CANCEL">CANCEL</option>
-          </select>
-        </div>
-        
-        <div id="berhasilFields">
-          <div class="mb-2"><label class="form-label">Nama Teknisi</label><input type="text" id="modalTeknisi" class="form-control"></div>
-          <div class="mb-2"><label class="form-label">Nama Korlap</label><input type="text" id="modalKorlap" class="form-control"></div>
-          <div class="mb-2"><label class="form-label">Omset (Rp)</label><input type="number" id="modalOmset" class="form-control" value="0"></div>
-          <div class="mb-2"><label class="form-label">Diskon (Ditanggung Owner) (Rp)</label><input type="number" id="modalDiskon" class="form-control" value="0"></div>
-        </div>
-
-        <div id="rescheduleFields" style="display:none;">
-          <div class="mb-2"><label class="form-label">Tanggal Reschedule Baru</label><input type="date" id="modalRescheduleDate" class="form-control"></div>
+          <label class="form-label fw-semibold">URL Web App (exec)</label>
+          <input type="url" id="gasUrlInput" class="form-control" placeholder="https://script.google.com/macros/s/AKfycb.../exec">
         </div>
       </div>
       <div class="modal-footer">
-        <button type="button" class="btn btn-primary" onclick="submitStatusUpdate()">Simpan Perubahan</button>
+        <button type="button" class="btn btn-primary-modern rounded-pill px-4" onclick="saveGasUrl()">Simpan & Hubungkan</button>
       </div>
     </div>
   </div>
@@ -119,25 +425,81 @@
 
 <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
 <script>
-  // PASTE URL WEB APP GOOGLE APPS SCRIPT ANDA DI SINI
-  const GAS_URL = "GANTI_DENGAN_URL_WEB_APP_GOOGLE_APPS_SCRIPT_ANDA";
-
-  let modalInstance;
+  let GAS_URL = localStorage.getItem('GAS_URL') || '';
+  let modalInstance, configModalInstance;
 
   document.addEventListener('DOMContentLoaded', () => {
     modalInstance = new bootstrap.Modal(document.getElementById('processModal'));
-    loadDashboard();
+    configModalInstance = new bootstrap.Modal(document.getElementById('configModal'));
+    
+    document.getElementById('tanggal').value = new Date().toISOString().split('T')[0];
+    
+    updateUrlDisplay();
+    if(GAS_URL) {
+      loadDashboard();
+    } else {
+      openConfigModal();
+    }
   });
 
+  function updateUrlDisplay() {
+    const display = document.getElementById('urlDisplay');
+    const badge = document.getElementById('connStatusBadge');
+    if (GAS_URL) {
+      display.innerText = "URL Endpoint: " + GAS_URL.substring(0, 45) + "...";
+      badge.className = "badge bg-success-subtle text-success border border-success-subtle px-3 py-2 rounded-pill";
+      badge.innerHTML = `<i class="fa-solid fa-circle text-success me-1 fs-6"></i> Terkoneksi GAS`;
+    } else {
+      display.innerText = "URL Endpoint: Belum Terhubung";
+      badge.className = "badge bg-danger-subtle text-danger border border-danger-subtle px-3 py-2 rounded-pill";
+      badge.innerHTML = `<i class="fa-solid fa-circle-exclamation text-danger me-1 fs-6"></i> Terputus`;
+    }
+  }
+
+  function openConfigModal() {
+    document.getElementById('gasUrlInput').value = GAS_URL;
+    configModalInstance.show();
+  }
+
+  function saveGasUrl() {
+    const url = document.getElementById('gasUrlInput').value.trim();
+    if(!url) return alert('Masukkan URL yang valid!');
+    GAS_URL = url;
+    localStorage.setItem('GAS_URL', url);
+    updateUrlDisplay();
+    configModalInstance.hide();
+    loadDashboard();
+  }
+
   function apiCall(action, payload = {}) {
+    if (!GAS_URL) {
+      alert('Silakan setel URL App Script terlebih dahulu pada tombol Pengaturan Koneksi!');
+      openConfigModal();
+      return Promise.reject('No GAS URL');
+    }
+
     return fetch(GAS_URL, {
       method: 'POST',
+      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
       body: JSON.stringify({ action, ...payload })
-    }).then(res => res.json());
+    })
+    .then(res => res.json())
+    .catch(err => {
+      console.error(err);
+      alert('Gagal terhubung ke Google Apps Script! Periksa kembali URL Deployment dan koneksi Anda.');
+    });
+  }
+
+  function testConnection() {
+    loadDashboard();
   }
 
   document.getElementById('orderForm').addEventListener('submit', function(e) {
     e.preventDefault();
+    const btn = document.getElementById('btnSubmitOrder');
+    btn.disabled = true;
+    btn.innerHTML = `<i class="fa-solid fa-spinner fa-spin me-2"></i> Menyimpan...`;
+
     const data = {
       tanggal: document.getElementById('tanggal').value,
       nama: document.getElementById('nama').value,
@@ -148,103 +510,8 @@
     };
     
     apiCall('addOrder', data).then(res => {
-      alert(res.message);
-      document.getElementById('orderForm').reset();
-      loadDashboard();
-    });
-  });
-
-  function loadDashboard() {
-    apiCall('getPendingOrders').then(renderPendingTable);
-    apiCall('getDashboardData').then(renderDashboardCardsAndTop10);
-  }
-
-  function renderPendingTable(orders) {
-    let html = '';
-    orders.forEach(o => {
-      html += `<tr>
-        <td>${o.tanggal}</td>
-        <td>${o.nama}</td>
-        <td>${o.whatsapp}</td>
-        <td>${o.kecamatan}</td>
-        <td><button class="btn btn-sm btn-success" onclick="openModal(${o.rowIndex})">Proses</button></td>
-      </tr>`;
-    });
-    document.getElementById('pendingOrdersTable').innerHTML = html;
-  }
-
-  function openModal(rowIndex) {
-    document.getElementById('modalRowIndex').value = rowIndex;
-    modalInstance.show();
-  }
-
-  function toggleModalFields() {
-    const status = document.getElementById('actionStatus').value;
-    document.getElementById('berhasilFields').style.display = status === 'BERHASIL' ? 'block' : 'none';
-    document.getElementById('rescheduleFields').style.display = status === 'RESCHEDULE' ? 'block' : 'none';
-  }
-
-  function submitStatusUpdate() {
-    const payload = {
-      rowIndex: document.getElementById('modalRowIndex').value,
-      status: document.getElementById('actionStatus').value,
-      omset: document.getElementById('modalOmset').value,
-      diskon: document.getElementById('modalDiskon').value,
-      teknisi: document.getElementById('modalTeknisi').value,
-      korlap: document.getElementById('modalKorlap').value,
-      rescheduleTanggal: document.getElementById('modalRescheduleDate').value
-    };
-
-    apiCall('updateOrderStatus', payload).then(res => {
-      alert(res.message);
-      modalInstance.hide();
-      loadDashboard();
-    });
-  }
-
-  function renderDashboardCardsAndTop10(data) {
-    let cardHtml = '';
-    
-    data.teknisi.forEach(t => {
-      cardHtml += `
-      <div class="col-md-6 mb-2">
-        <div class="border p-2 rounded bg-white">
-          <small class="badge bg-secondary">Teknisi</small>
-          <h6>${t.nama}</h6>
-          <p class="mb-1 text-danger">Sisa Setoran: Rp ${Number(t.sisaSetoran).toLocaleString()}</p>
-          <button class="btn btn-sm btn-outline-primary" onclick="bayarSetoran('Teknisi', '${t.nama}', ${t.sisaSetoran})">Setor Kasir / Reset</button>
-        </div>
-      </div>`;
-    });
-
-    data.korlap.forEach(k => {
-      cardHtml += `
-      <div class="col-md-6 mb-2">
-        <div class="border p-2 rounded bg-white">
-          <small class="badge bg-dark">Korlap</small>
-          <h6>${k.nama}</h6>
-          <p class="mb-0 text-danger">Sisa Setoran: Rp ${Number(k.sisaSetoran).toLocaleString()}</p>
-          <p class="mb-1 text-success">Komisi (5%): Rp ${Number(k.totalKomisi).toLocaleString()}</p>
-          <button class="btn btn-sm btn-outline-primary" onclick="bayarSetoran('Korlap', '${k.nama}', ${k.sisaSetoran})">Setor Kasir / Reset</button>
-        </div>
-      </div>`;
-    });
-    document.getElementById('cardsContainer').innerHTML = cardHtml;
-
-    document.getElementById('topValueList').innerHTML = data.topValueCust.map(c => `<li class="list-group-item d-flex justify-content-between align-items-center">${c[1]} <span>Rp ${Number(c[5]).toLocaleString()}</span></li>`).join('');
-    document.getElementById('topFreqList').innerHTML = data.topFreqCust.map(c => `<li class="list-group-item d-flex justify-content-between align-items-center">${c[1]} <span>${c[4]} Order</span></li>`).join('');
-    document.getElementById('topKecamatanList').innerHTML = data.topKecamatan.map(k => `<li class="list-group-item d-flex justify-content-between align-items-center">${k.kecamatan} <span>${k.total} Lokasi</span></li>`).join('');
-  }
-
-  function bayarSetoran(role, nama, currentSisa) {
-    let bayar = prompt(`Masukkan jumlah setoran yang dibayarkan ${nama}:`, currentSisa);
-    if (bayar !== null) {
-      apiCall('bayarSetoran', { role, nama, jumlahDibayar: bayar }).then(res => {
+      btn.disabled = false;
+      btn.innerHTML = `<i class="fa-solid fa-paper-plane me-2"></i> Simpan Orderan ke Database`;
+      if(res && res.status === 'success') {
         alert(res.message);
-        loadDashboard();
-      });
-    }
-  }
-</script>
-</body>
-</html>
+        document.getElementById('orderForm').reset();

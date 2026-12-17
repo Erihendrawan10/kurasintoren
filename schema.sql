@@ -1,0 +1,118 @@
+-- ============================================================
+-- Skema database Supabase (PostgreSQL) - Aplikasi Order & Setoran
+-- Jalankan seluruh isi file ini di Supabase > SQL Editor > New query > Run
+-- ============================================================
+create extension if not exists pgcrypto;
+
+-- Pengaturan (satu baris saja)
+create table if not exists settings (
+  id int primary key default 1 check (id = 1),
+  nama_usaha text default 'Nama Usaha',
+  alamat_usaha text default '',
+  no_wa_usaha text default '',
+  pct_teknisi numeric default 45,   -- bagian teknisi dari laba (%)
+  pct_korlap numeric default 50,    -- bagian korlap dari laba jika korlap yang mengerjakan (%)
+  komisi_korlap numeric default 5,  -- komisi korlap dari omset jika dikerjakan teknisi (%)
+  thr_per_hari numeric default 2000 -- nominal THR per tanggal kerja
+);
+insert into settings (id) values (1) on conflict do nothing;
+
+-- Teknisi & korlap
+create table if not exists workers (
+  id uuid primary key default gen_random_uuid(),
+  nama text not null,
+  role text not null check (role in ('teknisi','korlap')),
+  aktif boolean default true,
+  thr_awal numeric default 0,       -- THR terkumpul sebelum pakai aplikasi
+  created_at timestamptz default now()
+);
+
+-- Master jasa: harga ke customer & modal (bagian untuk teknisi)
+create table if not exists services (
+  id uuid primary key default gen_random_uuid(),
+  nama text not null,
+  harga numeric not null default 0,
+  modal numeric not null default 0,
+  aktif boolean default true
+);
+
+-- Data customer (key = nomor WA, format 62xxxx)
+create table if not exists customers (
+  wa text primary key,
+  nama text,
+  alamat text,
+  kecamatan text,
+  kota text,
+  provinsi text,
+  jumlah_order int default 0,
+  total_value numeric default 0,
+  last_value numeric default 0,
+  first_order_date date,
+  last_order_date date,
+  updated_at timestamptz default now()
+);
+
+-- Orderan
+create table if not exists orders (
+  id uuid primary key default gen_random_uuid(),
+  no_urut bigint generated always as identity,
+  tgl_order date not null,
+  nama text not null,
+  wa text not null,
+  alamat text,
+  kecamatan text,
+  kota text,
+  provinsi text,
+  note text,
+  status text not null default 'baru' check (status in ('baru','selesai')),
+  tgl_selesai date,
+  worker_id uuid references workers(id),
+  korlap_id uuid references workers(id),
+  items jsonb not null default '[]',
+  diskon numeric default 0,
+  penyesuaian numeric default 0,       -- kelebihan (+) / kekurangan (-), ditanggung owner
+  penyesuaian_ket text,
+  diterima_oleh text default 'pelaksana' check (diterima_oleh in ('pelaksana','owner')),
+  omset_standar numeric default 0,
+  total numeric default 0,
+  modal_total numeric default 0,
+  bagian_pelaksana numeric default 0,
+  komisi_korlap numeric default 0,
+  bagian_owner numeric default 0,
+  setoran_lunas boolean default false,
+  tgl_lunas date,
+  counted_value numeric,               -- nilai yang sudah dihitung ke data customer
+  created_at timestamptz default now()
+);
+create index if not exists orders_tgl_idx on orders (tgl_order);
+create index if not exists orders_selesai_idx on orders (status, tgl_selesai);
+create index if not exists orders_wa_idx on orders (wa);
+
+-- Tanggal kerja untuk THR (satu tanggal dihitung sekali per orang)
+create table if not exists thr_days (
+  worker_id uuid references workers(id) on delete cascade,
+  tanggal date not null,
+  primary key (worker_id, tanggal)
+);
+
+-- Riwayat pembayaran THR
+create table if not exists thr_payments (
+  id uuid primary key default gen_random_uuid(),
+  worker_id uuid references workers(id) on delete set null,
+  nama text,
+  jumlah numeric,
+  hari int,
+  tgl_bayar date,
+  created_at timestamptz default now()
+);
+
+-- Keamanan: hanya user yang sudah login (admin) yang boleh akses
+do $$
+declare t text;
+begin
+  foreach t in array array['settings','workers','services','customers','orders','thr_days','thr_payments'] loop
+    execute format('alter table %I enable row level security', t);
+    execute format('drop policy if exists "admin_all" on %I', t);
+    execute format('create policy "admin_all" on %I for all to authenticated using (true) with check (true)', t);
+  end loop;
+end $$;

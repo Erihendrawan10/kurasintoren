@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Admin Order & Setoran</title>
+<style>
+:root{--b:#1f6feb;--bg:#f5f6f8;--c:#fff;--t:#1b1f24;--m:#6b7280;--l:#e3e6ea;--ok:#168a45;--no:#c62828}
+*{box-sizing:border-box}
+body{margin:0;font:14px/1.45 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:var(--bg);color:var(--t)}
+button,input,select,textarea{font:inherit}
+input,select,textarea{padding:7px 9px;border:1px solid var(--l);border-radius:7px;background:#fff;max-width:100%}
+textarea{width:100%}
+button{padding:7px 12px;border:1px solid var(--l);background:#fff;border-radius:7px;cursor:pointer}
+button:hover{background:#f0f2f5}
+button.pri{background:var(--b);color:#fff;border-color:var(--b)}
+button.pri:hover{background:#1a5fcf}
+button.x{color:var(--no)}
+header{background:var(--c);border-bottom:1px solid var(--l);padding:8px 14px;display:flex;gap:12px;align-items:center;flex-wrap:wrap;position:sticky;top:0;z-index:5}
+header b{font-size:16px}
+#tabs{display:flex;gap:4px;flex-wrap:wrap;flex:1}
+#tabs button.on{background:var(--b);color:#fff;border-color:var(--b)}
+main{padding:14px;max-width:1200px;margin:0 auto}
+.bar{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:10px}
+.bar label{display:flex;gap:5px;align-items:center}
+.muted{color:var(--m);font-size:12px}
+.tw{overflow-x:auto;background:var(--c);border:1px solid var(--l);border-radius:9px}
+table{border-collapse:collapse;width:100%}
+th,td{padding:7px 9px;border-bottom:1px solid var(--l);text-align:left;vertical-align:top}
+th{background:#fafbfc;font-size:12px;color:var(--m);white-space:nowrap}
+td.r,th.r{text-align:right;white-space:nowrap}
+td.nw{white-space:nowrap}
+tr.carry td{background:#fff8e6}
+.badge{padding:2px 8px;border-radius:99px;font-size:11px;background:#eef;color:#335}
+.badge.selesai{background:#e3f6ea;color:var(--ok)}
+.badge.baru{background:#fff1d6;color:#9a6200}
+.badge.lunas{background:#e3f6ea;color:var(--ok)}
+.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px;margin-bottom:12px}
+.card{background:var(--c);border:1px solid var(--l);border-radius:9px;padding:10px}
+.card small{color:var(--m);display:block}
+.card b{font-size:16px}
+h3,h4{margin:14px 0 8px}
+.modal{position:fixed;inset:0;background:rgba(0,0,0,.45);display:flex;align-items:flex-start;justify-content:center;padding:20px 10px;overflow:auto;z-index:20}
+.modal[hidden]{display:none}
+.box{background:#fff;border-radius:11px;padding:16px;width:100%;max-width:640px}
+.form{display:flex;flex-direction:column;gap:9px}
+.form label{display:flex;flex-direction:column;gap:3px;font-size:12px;color:var(--m)}
+.form label input,.form label select,.form label textarea{color:var(--t);font-size:14px}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:9px}
+.acts{display:flex;gap:8px;flex-wrap:wrap;margin-top:6px}
+.hint{font-size:12px;color:var(--b)}
+.ih,.irow{display:grid;grid-template-columns:1fr 54px 92px 92px 30px;gap:5px;align-items:center}
+.ih{font-size:11px;color:var(--m)}
+.irow{margin-bottom:5px}
+.irow input{width:100%;min-width:0}
+.calc{background:#f4f8ff;border:1px solid #d6e4ff;border-radius:8px;padding:9px;font-size:13px}
+.calc div{display:flex;justify-content:space-between}
+#toast{position:fixed;bottom:18px;left:50%;transform:translateX(-50%);background:#222;color:#fff;padding:9px 16px;border-radius:8px;opacity:0;pointer-events:none;transition:.2s;z-index:50;max-width:90%}
+#toast.show{opacity:1}
+#toast.err{background:var(--no)}
+#auth{max-width:340px;margin:12vh auto;background:#fff;padding:22px;border-radius:12px;border:1px solid var(--l)}
+#auth input{width:100%;margin-bottom:9px}
+#auth button{width:100%}
+.pos{color:var(--ok)} .neg{color:var(--no)}
+.chk{font-size:13px}
+#receipt{border:1px dashed #999;padding:14px;border-radius:8px;font-size:13px}
+#receipt table td,#receipt table th{padding:3px 4px;border:none}
+@media(max-width:560px){.two{grid-template-columns:1fr}.ih,.irow{grid-template-columns:1fr 46px 78px 78px 26px}}
+@media print{
+  #app,#auth,#toast,.noprint{display:none!important}
+  body{background:#fff}
+  .modal{position:static;background:none;padding:0;display:block}
+  .box{box-shadow:none;max-width:none;padding:0}
+  #receipt{border:none}
+}
+</style>
+</head>
+<body>
+<div id="auth" hidden>
+  <h3 style="margin-top:0">Masuk Admin</h3>
+  <form id="login">
+    <input type="email" id="em" placeholder="Email" required autocomplete="username">
+    <input type="password" id="pw" placeholder="Password" required autocomplete="current-password">
+    <button class="pri" type="submit">Masuk</button>
+  </form>
+  <p id="cfgmsg" class="muted"></p>
+</div>
+<div id="app" hidden>
+  <header>
+    <b id="brand">Order & Setoran</b>
+    <nav id="tabs"></nav>
+    <button id="logout">Keluar</button>
+  </header>
+  <main id="view"></main>
+</div>
+<div id="modal" class="modal" hidden><div class="box" id="modalBox"></div></div>
+<div id="toast"></div>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+<script src="config.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

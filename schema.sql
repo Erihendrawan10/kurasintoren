@@ -137,3 +137,15 @@ create table if not exists setoran_payments (
 alter table setoran_payments enable row level security;
 drop policy if exists "admin_all" on setoran_payments;
 create policy "admin_all" on setoran_payments for all to authenticated using (true) with check (true);
+
+-- ===== Tambahan v4 (aman dijalankan ulang): status orderan 'cancel' =====
+do $$
+declare c text;
+begin
+  for c in select conname from pg_constraint
+           where conrelid = 'orders'::regclass and contype = 'c' and pg_get_constraintdef(oid) like '%status%'
+  loop
+    execute format('alter table orders drop constraint %I', c);
+  end loop;
+  alter table orders add constraint orders_status_check check (status in ('baru','selesai','cancel'));
+end $$;

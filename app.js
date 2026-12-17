@@ -45,7 +45,7 @@ async function fetchAll(q) {
 /* ===== State ===== */
 const cfg = window.APP_CONFIG || {};
 let sb;
-const S = { settings: {}, workers: [], services: [], orders: [], customers: [], wilayah: [] };
+const S = { settings: {}, workers: [], services: [], orders: [], customers: [], wilayah: [], payments: [] };
 const F = {
   orders: { from: '', to: '', status: '', q: '' },
   rekap: { from: monthStart(), to: today(), lunas: false, worker: '' },
@@ -118,7 +118,7 @@ async function loadMaster() {
 async function reloadOrders() {
   S.orders = await fetchAll(() => sb.from('orders').select('*').order('tgl_order', { ascending: false }).order('created_at', { ascending: false }).order('id'));
   SEL.clear();
-  if (TAB === 'orders') renderOrderList(); else if (TAB === 'rekap') { rekapReset(); renderRekap(); }
+  if (TAB === 'orders') renderOrderList(); else if (TAB === 'rekap') renderRekap();
 }
 
 const TABS = [['orders', 'Orderan'], ['customers', 'Customer'], ['rekap', 'Rekap Setoran'], ['thr', 'THR'], ['master', 'Master & Pengaturan']];
@@ -258,6 +258,7 @@ function orderForm(o) {
     if (!$('#of').reportValidity()) return;
     const v = Object.fromEntries(new FormData($('#of')));
     const row = { tgl_order: v.tgl_order, nama: v.nama.trim(), wa: normWA(v.wa), alamat: v.alamat.trim(), kecamatan: v.kecamatan.trim(), kota: v.kota.trim(), provinsi: v.provinsi.trim(), note: v.note.trim() };
+    if (o.id && o.counted_value != null && row.wa !== o.wa) throw new Error('No WA orderan yang sudah selesai tidak bisa diubah. Hapus orderan ini lalu input ulang.');
     const { error } = o.id ? await sb.from('orders').update(row).eq('id', o.id) : await sb.from('orders').insert(row);
     if (error) throw error;
     closeModal(); await reloadOrders(); toast('Tersimpan');
@@ -275,9 +276,21 @@ async function deleteOrder(o) {
   if (o.counted_value != null) {
     const c = S.customers.find(x => x.wa === o.wa);
     if (c) {
-      const row = { ...c, jumlah_order: Math.max(0, num(c.jumlah_order) - 1), total_value: Math.max(0, num(c.total_value) - num(o.counted_value)), updated_at: new Date().toISOString() };
-      const r = await sb.from('customers').upsert(row, { onConflict: 'wa' }); if (r.error) throw r.error;
-      Object.assign(c, row);
+      const n = Math.max(0, num(c.jumlah_order) - 1);
+      if (n === 0) {
+        const r = await sb.from('customers').delete().eq('wa', c.wa); if (r.error) throw r.error;
+        S.customers = S.customers.filter(x => x.wa !== c.wa);
+      } else {
+        const rest = S.orders.filter(x => x.id !== o.id && x.wa === o.wa && x.counted_value != null)
+          .sort((p, q) => q.tgl_order.localeCompare(p.tgl_order) || String(q.created_at).localeCompare(String(p.created_at)));
+        const row = { ...c, jumlah_order: n, total_value: Math.max(0, num(c.total_value) - num(o.counted_value)), updated_at: new Date().toISOString() };
+        if (rest.length) {
+          const l = rest[0];
+          Object.assign(row, { nama: l.nama, alamat: l.alamat, kecamatan: l.kecamatan, kota: l.kota, provinsi: l.provinsi, last_value: num(l.counted_value), last_order_date: l.tgl_order });
+        }
+        const r = await sb.from('customers').upsert(row, { onConflict: 'wa' }); if (r.error) throw r.error;
+        Object.assign(c, row);
+      }
     }
   }
   if (o.status === 'selesai') await cleanThrDay(o.worker_id, o.tgl_selesai, o.id);
@@ -367,7 +380,7 @@ async function saveFinish(o, thenReceipt) {
   if (thenReceipt) showReceipt(data.id);
 }
 async function syncCustomer(o, total) {
-  const od = o.tgl_selesai || o.tgl_order; const c = S.customers.find(x => x.wa === o.wa);
+  const od = o.tgl_order; const c = S.customers.find(x => x.wa === o.wa);
   const info = { nama: o.nama, alamat: o.alamat, kecamatan: o.kecamatan, kota: o.kota, provinsi: o.provinsi };
   let row;
   if (!c) {
@@ -389,28 +402,41 @@ async function syncCustomer(o, total) {
   if (c) Object.assign(c, row); else S.customers.push(row);
 }
 
-/* -- Kwitansi -- */
+/* -- Kwitansi (format struk) -- */
+const invNo = o => 'INV-' + String(o.no_urut || 0).padStart(5, '0');
+const shortKota = k => String(k || '').replace(/^Kabupaten\s+/i, 'Kab ').replace(/^Kota Administrasi\s+/i, 'Kota ');
+const wilayahLine = o => [o.kecamatan, shortKota(o.kota)].filter(Boolean).join(' - ');
+const payLabel = o => (o.diterima_oleh === 'owner' ? 'TRANSFER' : 'CASH');
+const catatanKw = o => [wname(o.worker_id), payLabel(o)].filter(Boolean).join(' - ').toUpperCase();
+const totalQty = o => (o.items || []).reduce((s, i) => s + num(i.qty), 0);
 function receiptText(o) {
-  const s = S.settings;
-  const lines = (o.items || []).map((i, k) => `${k + 1}. ${i.nama} x${i.qty} = ${rp(i.harga * i.qty)}`);
-  let t = `*KWITANSI PEMBAYARAN*\n${s.nama_usaha || ''}\nNo: ${noKw(o)}\nTanggal: ${longD(o.tgl_selesai || o.tgl_order)}\n\nKepada: ${o.nama}\nAlamat: ${o.alamat || '-'}\n\n*Rincian*\n${lines.join('\n')}`;
+  const s = S.settings, L = '--------------------------------';
+  const items = (o.items || []).map(i => `${i.nama}\n${i.qty} Unit @ ${rp(i.harga)} = ${rp(i.harga * i.qty)}`).join('\n');
+  let t = `*${s.nama_usaha || ''}*\n${s.alamat_usaha || ''}\n${s.no_wa_usaha || ''}\n\nTanggal: ${fmtD(o.tgl_selesai || o.tgl_order)}\nNo: ${invNo(o)}\n${L}\n${o.nama}\n${wilayahLine(o)}\n${L}\n${items}\n${L}`;
   if (num(o.diskon) > 0) t += `\nDiskon: -${rp(o.diskon)}`;
   if (num(o.penyesuaian)) t += `\n${o.penyesuaian_ket || 'Penyesuaian'}: ${o.penyesuaian > 0 ? '+' : '-'}${rp(Math.abs(o.penyesuaian))}`;
-  t += `\n\n*TOTAL: ${rp(o.total)}*\nPetugas: ${wname(o.worker_id) || '-'}\n\nTerima kasih telah menggunakan jasa kami 🙏`;
+  t += `\nTotal Qty: ${totalQty(o)}\n*TOTAL: ${rp(o.total)}*\nBAYAR: ${rp(o.total)}\nKEMBALI: Rp0\n*LUNAS*\n\nCatatan: ${catatanKw(o)}\n\n${s.footer_text || 'Terima kasih sudah order'}`;
   return t;
 }
 function showReceipt(id) {
   const o = S.orders.find(x => x.id === id); if (!o) return;
   const s = S.settings;
-  const rows = (o.items || []).map(i => `<tr><td>${esc(i.nama)} x${i.qty}</td><td class="r">${rp(i.harga * i.qty)}</td></tr>`).join('');
-  openModal(`<div id="receipt">
-    <div style="text-align:center"><b style="font-size:16px">${esc(s.nama_usaha)}</b><br>${esc(s.alamat_usaha || '')}${s.no_wa_usaha ? '<br>WA ' + esc(s.no_wa_usaha) : ''}</div>
-    <hr><b>KWITANSI ${noKw(o)}</b><br>Tanggal: ${longD(o.tgl_selesai || o.tgl_order)}<br>Kepada: ${esc(o.nama)}<br>Alamat: ${esc(o.alamat || '-')}
-    <table style="width:100%;margin-top:8px">${rows}
-    ${num(o.diskon) > 0 ? `<tr><td>Diskon</td><td class="r">-${rp(o.diskon)}</td></tr>` : ''}
-    ${num(o.penyesuaian) ? `<tr><td>${esc(o.penyesuaian_ket || 'Penyesuaian')}</td><td class="r">${o.penyesuaian > 0 ? '+' : '-'}${rp(Math.abs(o.penyesuaian))}</td></tr>` : ''}
-    <tr><td><b>TOTAL</b></td><td class="r"><b>${rp(o.total)}</b></td></tr></table>
-    <p>Petugas: ${esc(wname(o.worker_id) || '-')}</p><p style="text-align:center">Terima kasih 🙏</p></div>
+  const items = (o.items || []).map(i => `<div class="st-item"><b>${esc(i.nama)}</b><div class="st-r"><span>${i.qty} Unit &nbsp;&nbsp; @ ${rp(i.harga)}</span><span>${rp(i.harga * i.qty)}</span></div></div>`).join('');
+  const adj = (num(o.diskon) > 0 ? `<div class="st-r"><span>Diskon</span><span>-${rp(o.diskon)}</span></div>` : '') +
+    (num(o.penyesuaian) ? `<div class="st-r"><span>${esc(o.penyesuaian_ket || 'Penyesuaian')}</span><span>${o.penyesuaian > 0 ? '+' : '-'}${rp(Math.abs(o.penyesuaian))}</span></div>` : '');
+  openModal(`<div id="receipt" class="struk">
+    <div class="st-head">${s.logo_url ? `<img src="${esc(s.logo_url)}" alt="">` : ''}<div><div class="st-name">${esc(s.nama_usaha)}</div><div>${esc(s.alamat_usaha || '')}</div><div>${esc(s.no_wa_usaha || '')}</div></div></div>
+    <div class="st-r st-line"><span><small>TANGGAL</small> ${fmtD(o.tgl_selesai || o.tgl_order)}</span><span>${invNo(o)}</span></div>
+    <div class="st-line"><div>${esc(o.nama)}</div><div>${esc(wilayahLine(o))}</div></div>
+    <div class="st-line">${items}</div>
+    <div class="st-line">${adj}
+      <div class="st-r"><span>Total Qty: ${totalQty(o)}</span><span></span></div>
+      <div class="st-r st-big"><span>TOTAL</span><span>${rp(o.total)}</span></div>
+      <div class="st-r"><span>BAYAR</span><span>${rp(o.total)}</span></div>
+      <div class="st-r"><span>KEMBALI</span><span>Rp0</span></div></div>
+    <div class="st-note"><small>CATATAN</small> ${esc(catatanKw(o))}</div>
+    <div class="st-foot">${esc(s.footer_text || 'Terima kasih sudah order').replace(/\n/g, '<br>')}</div>
+    <div class="st-stamp">LUNAS</div></div>
     <div class="acts noprint"><button class="pri" id="kw-wa">Kirim via WhatsApp</button><button id="kw-copy">Salin teks</button><button id="kw-print">Cetak / PDF</button><button id="kw-close">Tutup</button></div>`);
   $('#kw-wa').onclick = () => window.open(`https://wa.me/${o.wa}?text=${encodeURIComponent(receiptText(o))}`, '_blank');
   $('#kw-copy').onclick = run(async () => { await copyText(receiptText(o)); toast('Teks kwitansi disalin'); });
@@ -497,68 +523,117 @@ function uploadCust() {
   });
 }
 
-/* ===== REKAP SETORAN ===== */
+/* ===== REKAP SETORAN (kartu per korlap / teknisi) ===== */
 const setorOwner = o => (o.diterima_oleh === 'owner' ? 0 : num(o.total) - num(o.bagian_pelaksana));
 const ownerBayar = o => (o.diterima_oleh === 'owner' ? num(o.bagian_pelaksana) : 0);
-function rekapRows() {
-  const f = F.rekap;
-  return S.orders.filter(o => o.status === 'selesai' && o.tgl_selesai && (!f.worker || o.worker_id === f.worker || o.korlap_id === f.worker))
-    .filter(o => (o.setoran_lunas ? f.lunas && o.tgl_selesai >= f.from && o.tgl_selesai <= f.to : o.tgl_selesai <= f.to))
-    .sort((a, b) => a.tgl_selesai.localeCompare(b.tgl_selesai) || a.no_urut - b.no_urut);
+/* saldo > 0 : pekerja harus setor ke owner (piutang owner)   saldo < 0 : owner harus bayar ke pekerja (hutang owner) */
+const orderNet = (o, id) => (o.worker_id === id ? setorOwner(o) - ownerBayar(o) : 0) - (o.korlap_id === id ? num(o.komisi_korlap) : 0);
+const sumBy = (a, fn) => a.reduce((t, x) => t + fn(x), 0);
+async function loadPayments() { S.payments = await fetchAll(() => sb.from('setoran_payments').select('*').order('created_at').order('id')); }
+const payDate = () => (F.rekap.to && F.rekap.to < today() ? F.rekap.to : today());
+
+function personStats(w) {
+  const f = F.rekap, id = w.id;
+  const mine = S.orders.filter(o => o.status === 'selesai' && o.tgl_selesai && (o.worker_id === id || o.korlap_id === id));
+  const per = mine.filter(o => o.tgl_selesai >= f.from && o.tgl_selesai <= f.to);
+  const prev = mine.filter(o => o.tgl_selesai < f.from);
+  const pays = S.payments.filter(p => p.worker_id === id);
+  const own = per.filter(o => o.worker_id === id);
+  const effP = p => (p.arah === 'setor' ? -num(p.jumlah) : num(p.jumlah));
+  const sebelum = num(w.saldo_awal) + sumBy(prev, o => orderNet(o, id)) + sumBy(pays.filter(p => p.tanggal < f.from), effP);
+  const periode = sumBy(per, o => orderNet(o, id));
+  const inPay = pays.filter(p => p.tanggal >= f.from && p.tanggal <= f.to);
+  const disetor = sumBy(inPay.filter(p => p.arah === 'setor'), p => num(p.jumlah));
+  const dibayar = sumBy(inPay.filter(p => p.arah === 'bayar'), p => num(p.jumlah));
+  return {
+    w, per, own, pays, sebelum, periode, disetor, dibayar, akhir: sebelum + periode - disetor + dibayar,
+    omset: sumBy(own, o => num(o.total)), bagian: sumBy(own, o => num(o.bagian_pelaksana)), diskon: sumBy(own, o => num(o.diskon)),
+    cash: sumBy(own.filter(o => o.diterima_oleh !== 'owner'), o => num(o.total)), transfer: sumBy(own.filter(o => o.diterima_oleh === 'owner'), o => num(o.total)),
+    komisi: sumBy(per.filter(o => o.korlap_id === id), o => num(o.komisi_korlap))
+  };
 }
-function rekapReset() { REK.clear(); rekapRows().filter(o => !o.setoran_lunas).forEach(o => REK.add(o.id)); }
+function rekapCard(st) {
+  const w = st.w, s = S.settings, pct = w.role === 'korlap' ? num(s.pct_korlap) : num(s.pct_teknisi);
+  const cls = v => (v > 0 ? 'pos' : v < 0 ? 'neg' : '');
+  const lbl = st.akhir > 0 ? 'harus disetor ke owner' : st.akhir < 0 ? 'owner harus bayar ke ' + w.nama : 'lunas';
+  const detail = st.per.map(o => {
+    const peran = o.worker_id === w.id ? 'Pelaksana' : 'Korlap (komisi)';
+    return `<tr><td>${fmtD(o.tgl_selesai)}</td><td>${esc(o.nama)}</td><td>${peran}</td><td class="r">${rp(o.total)}</td><td class="r">${rp(orderNet(o, w.id))}</td></tr>`;
+  }).join('') || '<tr><td colspan="5" class="muted">Tidak ada orderan di periode ini</td></tr>';
+  return `<div class="pcard" data-id="${w.id}">
+    <div class="pc-name">${esc(w.nama)}</div><div class="muted" style="margin-bottom:8px">${w.role === 'korlap' ? 'Korlap' : 'Teknisi'}</div>
+    <div class="pc-row"><span>Omset dikerjakan (${st.own.length} order)</span><b>${rp(st.omset)}</b></div>
+    <div class="pc-row"><span>Bagian ${w.role === 'korlap' ? 'korlap' : 'teknisi'} (${pct}%)</span><b>${rp(st.bagian)}</b></div>
+    <div class="pc-row"><span>Cash diterima</span><b>${rp(st.cash)}</b></div>
+    <div class="pc-row"><span>Transfer masuk (ke owner)</span><b style="color:var(--b)">${rp(st.transfer)}</b></div>
+    <div class="pc-row"><span>Diskon</span><b style="color:#c77700">${rp(st.diskon)}</b></div>
+    ${w.role === 'korlap' || st.komisi ? `<div class="pc-kom pc-row"><span>Komisi Korlap (${num(s.komisi_korlap)}% omset teknisi):</span><b>${rp(st.komisi)}</b></div>` : ''}
+    <div class="pc-row" style="border-top:1px solid var(--l);margin-top:6px"><span>Setoran Periode Ini</span><b class="${cls(st.periode)}">${rp(st.periode)}</b></div>
+    <div class="pc-row"><span class="muted">Setoran Sebelumnya</span><span class="${cls(st.sebelum)}">${rp(st.sebelum)}</span></div>
+    ${st.disetor ? `<div class="pc-row"><span class="muted">Sudah disetor ke owner</span><span>-${rp(st.disetor)}</span></div>` : ''}
+    ${st.dibayar ? `<div class="pc-row"><span class="muted">Sudah dibayar owner</span><span>+${rp(st.dibayar)}</span></div>` : ''}
+    <div class="pc-row pc-tot"><span style="white-space:nowrap">Total Setoran Akhir<br><small class="muted" style="background:none;padding:0">${lbl}</small></span><span><b class="${cls(st.akhir)}">${rp(st.akhir)}</b> <button class="noimg" data-act="edit" title="Atur saldo awal" style="padding:2px 8px;font-size:12px;background:#fff6d6">✏ Edit</button></span></div>
+    <div class="noimg"><div class="muted" style="margin:10px 0 4px">Setoran sudah dibayar (${st.akhir >= 0 ? 'pekerja → owner' : 'owner → pekerja'}):</div>
+    <div class="pc-pay"><input type="number" min="0" placeholder="0" data-k="amt"><button class="pri" data-act="pay">Simpan</button></div>
+    <button class="x" data-act="undo" style="width:100%;margin-top:8px" ${st.pays.length ? '' : 'disabled'}>↩ Batal pembayaran terakhir</button></div>
+    ${s.info_bank ? `<div class="muted" style="text-align:center;margin:10px 0 0;border-top:1px solid var(--l);padding-top:8px">${esc(s.info_bank)}</div>` : ''}
+    <button class="noimg" data-act="img" style="width:100%;margin-top:10px">🖼 Print / Export Gambar</button>
+    <details class="noimg" style="margin-top:8px"><summary class="muted" style="cursor:pointer">Rincian orderan (${st.per.length})</summary><div class="tw" style="margin-top:6px"><table><thead><tr><th>Tgl</th><th>Customer</th><th>Peran</th><th class="r">Total</th><th class="r">Setoran</th></tr></thead><tbody>${detail}</tbody></table></div></details>
+  </div>`;
+}
 async function viewRekap() {
   const f = F.rekap;
+  $('#view').innerHTML = '<p class="muted">Memuat…</p>';
+  await loadPayments();
   $('#view').innerHTML = `<div class="bar">
     <label>Dari <input type="date" id="r-from" value="${f.from}"></label><label>Sampai <input type="date" id="r-to" value="${f.to}"></label>
-    <select id="r-w"><option value="">Semua teknisi/korlap</option>${S.workers.map(w => `<option value="${w.id}">${esc(w.nama)}</option>`).join('')}</select>
-    <label class="chk"><input type="checkbox" id="r-l" ${f.lunas ? 'checked' : ''}> tampilkan yang sudah lunas</label></div>
-  <div class="muted" style="margin-bottom:8px">Orderan yang belum lunas otomatis terbawa ke periode berikutnya (baris kuning = sisa periode sebelumnya).</div>
-  <div class="cards" id="r-cards"></div><div id="r-people"></div>
-  <div class="bar" style="margin-top:12px"><button class="pri" id="r-ok">✔ Tandai lunas (yang dicentang)</button><button id="r-undo">↩ Batalkan lunas (yang dicentang)</button></div>
-  <div class="tw"><table><thead><tr><th><input type="checkbox" id="r-all"></th><th>Tgl selesai</th><th>Customer</th><th>Pelaksana</th><th class="r">Total</th><th class="r">Bag. pelaksana</th><th class="r">Komisi korlap</th><th class="r">Bag. owner</th><th>Uang diterima</th><th class="r">Setor ke owner</th><th class="r">Owner bayar</th><th>Status</th></tr></thead><tbody id="r-body"></tbody></table></div>`;
+    <select id="r-w"><option value="">Semua teknisi/korlap</option>${S.workers.map(w => `<option value="${w.id}">${esc(w.nama)}</option>`).join('')}</select></div>
+  <div class="muted" style="margin-bottom:8px">Setoran yang belum dibayar otomatis terbawa ke periode berikutnya lewat "Setoran Sebelumnya". Angka positif = pekerja harus setor ke owner, negatif = owner harus bayar.</div>
+  <div class="cards" id="r-cards"></div><div id="r-people"></div>`;
   $('#r-w').value = f.worker;
-  const chg = () => { rekapReset(); renderRekap(); };
-  $('#r-from').onchange = e => { f.from = e.target.value; chg(); };
-  $('#r-to').onchange = e => { f.to = e.target.value; chg(); };
-  $('#r-w').onchange = e => { f.worker = e.target.value; chg(); };
-  $('#r-l').onchange = e => { f.lunas = e.target.checked; chg(); };
-  $('#r-all').onchange = e => { rekapRows().forEach(o => (e.target.checked ? REK.add(o.id) : REK.delete(o.id))); renderRekap(); };
-  $('#r-body').onchange = e => { const id = e.target.dataset.sel; if (id) { e.target.checked ? REK.add(id) : REK.delete(id); } };
-  const mark = lunas => run(async () => {
-    const ids = rekapRows().filter(o => REK.has(o.id) && !!o.setoran_lunas !== lunas).map(o => o.id);
-    if (!ids.length) throw new Error('Tidak ada baris yang sesuai untuk diubah');
-    if (!confirm(`${lunas ? 'Tandai lunas' : 'Batalkan lunas'} ${ids.length} orderan?`)) return;
-    const { error } = await sb.from('orders').update({ setoran_lunas: lunas, tgl_lunas: lunas ? today() : null }).in('id', ids);
-    if (error) throw error;
-    await reloadOrders(); toast('Diperbarui');
+  $('#r-from').onchange = e => { f.from = e.target.value; renderRekap(); };
+  $('#r-to').onchange = e => { f.to = e.target.value; renderRekap(); };
+  $('#r-w').onchange = e => { f.worker = e.target.value; renderRekap(); };
+  $('#r-people').onclick = run(async e => {
+    const b = e.target.closest('[data-act]'); if (!b) return;
+    const card = b.closest('.pcard'), w = S.workers.find(x => x.id === card.dataset.id); if (!w) return;
+    const act = b.dataset.act;
+    if (act === 'pay') {
+      const amt = num($('[data-k=amt]', card).value); if (amt <= 0) throw new Error('Isi nominal pembayaran');
+      const st = personStats(w);
+      const { error } = await sb.from('setoran_payments').insert({ worker_id: w.id, tanggal: payDate(), jumlah: amt, arah: st.akhir >= 0 ? 'setor' : 'bayar' });
+      if (error) throw error;
+      await loadPayments(); renderRekap(); toast('Pembayaran tersimpan');
+    } else if (act === 'undo') {
+      const last = S.payments.filter(p => p.worker_id === w.id).pop(); if (!last) return;
+      if (!confirm(`Batalkan pembayaran terakhir ${rp(last.jumlah)} (${fmtD(last.tanggal)})?`)) return;
+      const { error } = await sb.from('setoran_payments').delete().eq('id', last.id); if (error) throw error;
+      await loadPayments(); renderRekap(); toast('Pembayaran dibatalkan');
+    } else if (act === 'edit') {
+      const v = prompt(`Saldo awal ${w.nama} sebelum pakai aplikasi.\nPositif = harus setor ke owner, negatif = owner harus bayar.`, num(w.saldo_awal));
+      if (v === null) return;
+      const { error } = await sb.from('workers').update({ saldo_awal: toNum(v) }).eq('id', w.id); if (error) throw error;
+      await loadMaster(); renderRekap(); toast('Saldo awal tersimpan');
+    } else if (act === 'img') {
+      if (typeof html2canvas === 'undefined') throw new Error('Library gambar belum termuat, cek koneksi internet');
+      const cv = await html2canvas(card, { backgroundColor: '#ffffff', scale: 2, onclone: d => d.querySelectorAll('.noimg').forEach(x => x.remove()) });
+      const a = document.createElement('a'); a.href = cv.toDataURL('image/png'); a.download = `setoran-${w.nama}-${F.rekap.from}_${F.rekap.to}.png`; a.click();
+    }
   });
-  $('#r-ok').onclick = mark(true); $('#r-undo').onclick = mark(false);
-  rekapReset(); renderRekap();
+  renderRekap();
 }
 function renderRekap() {
-  const f = F.rekap, rows = rekapRows(), open = rows.filter(o => !o.setoran_lunas);
-  const sum = (a, fn) => a.reduce((s, o) => s + fn(o), 0);
+  const f = F.rekap;
+  const stats = S.workers.filter(w => !f.worker || w.id === f.worker).map(personStats)
+    .filter(st => st.w.aktif || st.per.length || st.sebelum || st.akhir || st.pays.length);
+  const inRange = S.orders.filter(o => o.status === 'selesai' && o.tgl_selesai >= f.from && o.tgl_selesai <= f.to && (!f.worker || o.worker_id === f.worker || o.korlap_id === f.worker));
+  const piutang = sumBy(stats.filter(x => x.akhir > 0), x => x.akhir), hutang = -sumBy(stats.filter(x => x.akhir < 0), x => x.akhir);
   $('#r-cards').innerHTML = [
-    ['Jumlah orderan', rows.length], ['Omset', rp(sum(rows, o => num(o.total)))], ['Bagian pelaksana', rp(sum(rows, o => num(o.bagian_pelaksana)))],
-    ['Komisi korlap', rp(sum(rows, o => num(o.komisi_korlap)))], ['Bagian owner', rp(sum(rows, o => num(o.bagian_owner)))]
+    ['Orderan selesai', inRange.length], ['Omset', rp(sumBy(inRange, o => num(o.total)))], ['Bagian owner', rp(sumBy(inRange, o => num(o.bagian_owner)))],
+    ['Piutang owner (setoran masuk)', rp(piutang)], ['Hutang owner (harus dibayar)', rp(hutang)]
   ].map(([a, b]) => `<div class="card"><small>${a}</small><b>${b}</b></div>`).join('');
-  const P = {};
-  const get = id => (P[id] = P[id] || { setor: 0, bayar: 0, komisi: 0 });
-  open.forEach(o => {
-    if (o.worker_id) { const p = get(o.worker_id); p.setor += setorOwner(o); p.bayar += ownerBayar(o); }
-    if (o.korlap_id && num(o.komisi_korlap) > 0) get(o.korlap_id).komisi += num(o.komisi_korlap);
-  });
-  const ids = Object.keys(P);
-  const tSetor = ids.reduce((s, i) => s + P[i].setor, 0), tOwner = ids.reduce((s, i) => s + P[i].bayar + P[i].komisi, 0);
-  $('#r-people').innerHTML = `<h4>Posisi hutang / piutang owner (orderan belum lunas)</h4><div class="tw"><table><thead><tr><th>Nama</th><th class="r">Harus disetor ke owner</th><th class="r">Owner harus bayar (bagian)</th><th class="r">Owner harus bayar (komisi)</th><th class="r">Selisih</th></tr></thead><tbody>` +
-    (ids.map(i => { const p = P[i], n = p.setor - p.bayar - p.komisi; return `<tr><td>${esc(wname(i))}</td><td class="r">${rp(p.setor)}</td><td class="r">${rp(p.bayar)}</td><td class="r">${rp(p.komisi)}</td><td class="r ${n >= 0 ? 'pos' : 'neg'}"><b>${n >= 0 ? 'Setor ' + rp(n) : 'Owner bayar ' + rp(-n)}</b></td></tr>`; }).join('') || '<tr><td colspan="5" class="muted">Tidak ada tagihan belum lunas</td></tr>') +
-    `</tbody>${ids.length ? `<tfoot><tr><th>Total</th><th class="r">${rp(tSetor)}</th><th class="r" colspan="2">${rp(tOwner)}</th><th class="r">${tSetor - tOwner >= 0 ? 'Piutang owner ' + rp(tSetor - tOwner) : 'Hutang owner ' + rp(tOwner - tSetor)}</th></tr></tfoot>` : ''}</table></div>`;
-  $('#r-body').innerHTML = rows.map(o => `<tr class="${!o.setoran_lunas && o.tgl_selesai < f.from ? 'carry' : ''}">
-    <td><input type="checkbox" data-sel="${o.id}" ${REK.has(o.id) ? 'checked' : ''}></td><td>${fmtD(o.tgl_selesai)}</td><td>${esc(o.nama)}</td><td>${esc(wname(o.worker_id))}</td>
-    <td class="r">${rp(o.total)}</td><td class="r">${rp(o.bagian_pelaksana)}</td><td class="r">${num(o.komisi_korlap) ? rp(o.komisi_korlap) + '<br><span class="muted">' + esc(wname(o.korlap_id)) + '</span>' : '-'}</td><td class="r">${rp(o.bagian_owner)}</td>
-    <td>${o.diterima_oleh === 'owner' ? 'Owner' : 'Pelaksana'}</td><td class="r">${rp(setorOwner(o))}</td><td class="r">${rp(ownerBayar(o))}</td>
-    <td>${o.setoran_lunas ? `<span class="badge lunas">lunas ${fmtD(o.tgl_lunas)}</span>` : '<span class="badge baru">belum</span>'}</td></tr>`).join('') || '<tr><td colspan="12" class="muted">Tidak ada data pada periode ini</td></tr>';
+  const sec = (title, role) => { const l = stats.filter(x => x.w.role === role); return l.length ? `<h3>${title}</h3><div class="pgrid">${l.map(rekapCard).join('')}</div>` : ''; };
+  $('#r-people').innerHTML = (sec('Rekap Korlap', 'korlap') + sec('Rekap Teknisi', 'teknisi')) || '<p class="muted">Belum ada teknisi/korlap. Tambahkan di menu Master & Pengaturan.</p>';
 }
 
 /* ===== THR ===== */
@@ -618,6 +693,9 @@ async function viewMaster() {
     <label>Nama usaha (tampil di kwitansi)<input name="nama_usaha" value="${esc(s.nama_usaha)}"></label>
     <label>Alamat usaha<input name="alamat_usaha" value="${esc(s.alamat_usaha)}"></label>
     <label>No WA usaha<input name="no_wa_usaha" value="${esc(s.no_wa_usaha)}"></label>
+    <label>Logo di kwitansi (nama file di repo GitHub, mis. logo.png, atau link gambar)<input name="logo_url" value="${esc(s.logo_url)}"></label>
+    <label>Teks bawah kwitansi<textarea name="footer_text" rows="2">${esc(s.footer_text)}</textarea></label>
+    <label>Info pembayaran setoran (tampil di kartu rekap, mis. Bank BCA 123456 a.n. Nama)<input name="info_bank" value="${esc(s.info_bank)}"></label>
     <div class="two"><label>Bagian teknisi dari harga jasa (%) — dipakai jika "bagian teknisi" jasa dikosongkan<input type="number" name="pct_teknisi" value="${num(s.pct_teknisi)}"></label><label>Bagian korlap dari harga jasa jika korlap yang kerja (%)<input type="number" name="pct_korlap" value="${num(s.pct_korlap)}"></label></div>
     <div class="two"><label>Komisi korlap dari omset (%)<input type="number" step="0.1" name="komisi_korlap" value="${num(s.komisi_korlap)}"></label><label>THR per tanggal kerja (Rp)<input type="number" name="thr_per_hari" value="${num(s.thr_per_hari)}"></label></div>
     <div class="acts"><button class="pri" type="submit">Simpan pengaturan</button></div>
@@ -628,7 +706,7 @@ async function viewMaster() {
   <h4>Data wilayah kecamatan</h4><div class="muted" id="m-wil">Memuat daftar provinsi…</div>`;
   $('#st').onsubmit = run(async e => {
     e.preventDefault(); const v = Object.fromEntries(new FormData(e.target));
-    const row = { nama_usaha: v.nama_usaha.trim(), alamat_usaha: v.alamat_usaha.trim(), no_wa_usaha: v.no_wa_usaha.trim(), pct_teknisi: num(v.pct_teknisi), pct_korlap: num(v.pct_korlap), komisi_korlap: num(v.komisi_korlap), thr_per_hari: num(v.thr_per_hari) };
+    const row = { nama_usaha: v.nama_usaha.trim(), alamat_usaha: v.alamat_usaha.trim(), no_wa_usaha: v.no_wa_usaha.trim(), logo_url: v.logo_url.trim(), footer_text: v.footer_text.trim(), info_bank: v.info_bank.trim(), pct_teknisi: num(v.pct_teknisi), pct_korlap: num(v.pct_korlap), komisi_korlap: num(v.komisi_korlap), thr_per_hari: num(v.thr_per_hari) };
     const { error } = await sb.from('settings').update(row).eq('id', 1); if (error) throw error;
     await loadMaster(); toast('Pengaturan tersimpan');
   });

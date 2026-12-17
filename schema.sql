@@ -116,3 +116,24 @@ begin
     execute format('create policy "admin_all" on %I for all to authenticated using (true) with check (true)', t);
   end loop;
 end $$;
+
+-- ===== Tambahan v2 (aman dijalankan ulang): pengaturan kwitansi =====
+alter table settings add column if not exists logo_url text default '';
+alter table settings add column if not exists footer_text text default 'Terima kasih sudah order';
+-- Opsional: lanjutkan nomor INV dari nomor terakhir sebelumnya (mis. terakhir INV-01365 -> mulai 1366)
+-- alter table orders alter column no_urut restart with 1366;
+
+-- ===== Tambahan v3 (aman dijalankan ulang): rekap setoran per pekerja =====
+alter table workers add column if not exists saldo_awal numeric default 0;
+alter table settings add column if not exists info_bank text default '';
+create table if not exists setoran_payments (
+  id uuid primary key default gen_random_uuid(),
+  worker_id uuid references workers(id) on delete cascade,
+  tanggal date not null,
+  jumlah numeric not null,
+  arah text not null check (arah in ('setor','bayar')),
+  created_at timestamptz default now()
+);
+alter table setoran_payments enable row level security;
+drop policy if exists "admin_all" on setoran_payments;
+create policy "admin_all" on setoran_payments for all to authenticated using (true) with check (true);

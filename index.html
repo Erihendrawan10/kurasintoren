@@ -63,8 +63,26 @@ h3,h4{margin:14px 0 8px}
 #auth button{width:100%}
 .pos{color:var(--ok)} .neg{color:var(--no)}
 .chk{font-size:13px}
-#receipt{border:1px dashed #999;padding:14px;border-radius:8px;font-size:13px}
-#receipt table td,#receipt table th{padding:3px 4px;border:none}
+.pgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(320px,1fr));gap:12px;margin-bottom:14px}
+.pcard{background:#fff;border:1px solid var(--l);border-radius:14px;padding:16px}
+.pcard .pc-name{font-size:20px;font-weight:700}
+.pcard .pc-row{display:flex;justify-content:space-between;gap:8px;padding:4px 0;align-items:baseline}
+.pcard .pc-kom{background:#eef4ff;border:1px solid #d6e4ff;border-radius:8px;padding:8px 10px;color:#1c3d8f;margin:6px 0}
+.pcard .pc-tot{font-size:17px;border-top:1px solid var(--l);border-bottom:1px solid var(--l);padding:9px 0;margin-top:6px;align-items:center}
+.pcard .pc-pay{display:flex;gap:8px}
+.pcard .pc-pay input{flex:1;min-width:0}
+.struk{position:relative;overflow:hidden;background:#fff;border:1px solid #ccc;border-radius:6px;padding:16px;font-size:14px;max-width:440px;margin:0 auto;color:#111}
+.struk .st-head{display:flex;gap:12px;align-items:center;margin-bottom:14px}
+.struk .st-head img{width:64px;height:64px;object-fit:contain}
+.struk .st-name{font-size:19px;font-weight:600}
+.struk .st-line{border-top:2px solid #111;padding:8px 0}
+.struk .st-r{display:flex;justify-content:space-between;gap:8px}
+.struk .st-item{margin-bottom:4px}
+.struk .st-big{font-size:19px;font-weight:700}
+.struk small{background:#e6e6e6;padding:2px 7px;border-radius:3px;font-size:11px}
+.struk .st-note{margin:14px 0}
+.struk .st-foot{text-align:center;margin-top:16px}
+.struk .st-stamp{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%) rotate(-35deg);font-size:72px;font-weight:600;letter-spacing:6px;color:rgba(214,40,40,.28);pointer-events:none;-webkit-print-color-adjust:exact;print-color-adjust:exact}
 @media(max-width:560px){.two{grid-template-columns:1fr}.ih,.irow{grid-template-columns:1fr 46px 78px 78px 26px}}
 @media print{
   #app,#auth,#toast,.noprint{display:none!important}
@@ -98,6 +116,7 @@ h3,h4{margin:14px 0 8px}
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js"></script>
 <script src="config.js"></script>
 <script src="app.js"></script>
 </body>

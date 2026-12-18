@@ -172,3 +172,19 @@ create table if not exists expenses (
 alter table expenses enable row level security;
 drop policy if exists "admin_all" on expenses;
 create policy "admin_all" on expenses for all to authenticated using (true) with check (true);
+
+-- ===== Tambahan v8 (aman dijalankan ulang): pemasaran Meta Ads & sumber order =====
+alter table orders add column if not exists sumber text;
+create table if not exists ad_daily (
+  id uuid primary key default gen_random_uuid(),
+  tanggal date not null,
+  platform text not null default 'meta',
+  biaya numeric not null default 0,
+  kontak integer not null default 0,
+  note text,
+  created_at timestamptz default now(),
+  unique (tanggal, platform)
+);
+alter table ad_daily enable row level security;
+drop policy if exists "admin_all" on ad_daily;
+create policy "admin_all" on ad_daily for all to authenticated using (true) with check (true);

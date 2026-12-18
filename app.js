@@ -53,12 +53,13 @@ async function fetchAll(q) {
 /* ===== State ===== */
 const cfg = window.APP_CONFIG || {};
 let sb;
-const S = { settings: {}, workers: [], services: [], orders: [], customers: [], wilayah: [], payments: [], expenses: [] };
+const S = { settings: {}, workers: [], services: [], orders: [], customers: [], wilayah: [], payments: [], expenses: [], ads: [] };
 const F = {
   orders: { from: '', to: '', status: '', q: '' },
   rekap: { from: monthStart(), to: today(), lunas: false, worker: '' },
   cust: { q: '', from: '', to: '' },
-  lap: { from: monthStart(), to: today() }
+  lap: { from: monthStart(), to: today() },
+  mkt: { from: monthStart(), to: today() }
 };
 let TAB = 'orders';
 const SEL = new Set();
@@ -130,11 +131,11 @@ async function reloadOrders() {
   if (TAB === 'orders') renderOrderList(); else if (TAB === 'rekap') renderRekap();
 }
 
-const TABS = [['orders', 'Orderan'], ['customers', 'Customer'], ['rekap', 'Rekap Setoran'], ['laporan', 'Laporan'], ['thr', 'THR'], ['master', 'Master & Pengaturan']];
+const TABS = [['orders', 'Orderan'], ['customers', 'Customer'], ['rekap', 'Rekap Setoran'], ['laporan', 'Laporan'], ['pemasaran', 'Pemasaran'], ['thr', 'THR'], ['master', 'Master & Pengaturan']];
 async function go(t) {
   TAB = t;
   $$('#tabs button').forEach(b => b.classList.toggle('on', b.dataset.t === t));
-  await ({ orders: viewOrders, customers: viewCustomers, rekap: viewRekap, laporan: viewLaporan, thr: viewThr, master: viewMaster }[t])();
+  await ({ orders: viewOrders, customers: viewCustomers, rekap: viewRekap, laporan: viewLaporan, pemasaran: viewPemasaran, thr: viewThr, master: viewMaster }[t])();
 }
 
 /* ===== Wilayah (kecamatan -> kab/kota -> provinsi) ===== */
@@ -309,6 +310,7 @@ function orderForm(o) {
       <label>Tanggal order<input type="date" name="tgl_order" required value="${o.tgl_order}"></label>
       <label>No WA<input name="wa" required inputmode="tel" value="${esc(dispWA(o.wa))}" placeholder="08xx / +62xx / 62xx / 8xx"></label>
     </div>
+    <div id="dup-hint" class="hint amber"></div>
     <div id="cust-hint" class="hint"></div>
     <div id="cancel-hint" class="hint amber"></div>
     <label>Nama<input name="nama" required value="${esc(o.nama)}"></label>
@@ -321,18 +323,29 @@ function orderForm(o) {
       <label>Provinsi<input name="provinsi" value="${esc(o.provinsi)}"></label>
     </div>
     <label>Note<textarea name="note" rows="2">${esc(o.note)}</textarea></label>
+    <label>Sumber order<select name="sumber"><option value="">— pilih —</option><option value="meta">Meta Ads (FB/IG)</option><option value="organik">Organik / sosmed</option><option value="referral">Referral / rekomendasi</option><option value="lainnya">Lainnya</option></select></label>
     <div class="acts"><button type="button" class="pri" id="of-save">Simpan</button><button type="button" id="of-cancel">Batal</button></div>
   </form>`);
   const f = $('#of').elements;
+  f.sumber.value = o.sumber || '';
+  const dupOf = () => {
+    const w = normWA(f.wa.value);
+    if (w.length < 9 || !f.tgl_order.value) return [];
+    return S.orders.filter(x => x.status !== 'cancel' && x.wa === w && x.tgl_order === f.tgl_order.value && x.id !== o.id);
+  };
   const hint = () => {
     const w = normWA(f.wa.value), ok = w.length >= 9;
+    const dp = dupOf();
+    $('#dup-hint').innerHTML = dp.length ? `⚠ <b>Order dengan nomor & tanggal ini sudah ada</b> (cegah dobel):<br>${dp.map(x => `<div class="dupi"><b>${esc(x.nama)}</b> · ${fmtD(x.tgl_order)} · ${x.status === 'selesai' ? 'Selesai' : 'Baru'}${x.kecamatan ? ' · ' + esc(x.kecamatan) : ''}<br><span class="muted">${esc(x.alamat)}${x.note ? ' — ' + esc(x.note) : ''}</span> <button type="button" data-open="${x.id}">Buka order ini</button></div>`).join('')}` : '';
     const c = ok && S.customers.find(x => x.wa === w);
     $('#cust-hint').innerHTML = c ? `Customer lama: <b>${esc(c.nama)}</b> · ${c.jumlah_order}× order · total ${rp(c.total_value)} · terakhir ${rp(c.last_value)}. Orderan ini dihitung sebagai <b>repeat order</b>.` : '';
     const cx = isNew && ok ? S.orders.filter(x => x.status === 'cancel' && x.wa === w).slice(0, 3) : [];
     $('#cancel-hint').innerHTML = cx.length ? `Ada orderan <b>cancel</b> dari nomor ini. Aktifkan kembali dengan tanggal di atas: ${cx.map(x => `<button type="button" data-react="${x.id}">${fmtD(x.tgl_order)}${x.kecamatan ? ' · ' + esc(x.kecamatan) : ''}</button>`).join(' ')}` : '';
     if (c && isNew) for (const k of ['nama', 'alamat', 'kecamatan', 'kota', 'provinsi', 'note']) if (!f[k].value && c[k]) f[k].value = c[k];
   };
-  f.wa.addEventListener('input', hint); f.wa.addEventListener('blur', hint);
+  f.wa.addEventListener('input', hint); f.wa.addEventListener('blur', hint); f.tgl_order.addEventListener('change', hint);
+  $('#dup-hint').onclick = e => { const b = e.target.closest('[data-open]'); const x = b && S.orders.find(y => y.id === b.dataset.open); if (x) orderForm(x); };
+  hint();
   $('#cancel-hint').onclick = run(async e => {
     const b = e.target.closest('[data-react]'); if (!b) return;
     const x = S.orders.find(y => y.id === b.dataset.react); if (!x) return;
@@ -377,7 +390,9 @@ function orderForm(o) {
   $('#of-save').onclick = run(async () => {
     if (!$('#of').reportValidity()) return;
     const v = Object.fromEntries(new FormData($('#of')));
-    const row = { tgl_order: v.tgl_order, nama: v.nama.trim(), wa: normWA(v.wa), alamat: v.alamat.trim(), kecamatan: v.kecamatan.trim(), kota: v.kota.trim(), provinsi: v.provinsi.trim(), note: v.note.trim() };
+    const row = { tgl_order: v.tgl_order, nama: v.nama.trim(), wa: normWA(v.wa), alamat: v.alamat.trim(), kecamatan: v.kecamatan.trim(), kota: v.kota.trim(), provinsi: v.provinsi.trim(), note: v.note.trim(), sumber: v.sumber || null };
+    const dp = dupOf();
+    if (dp.length && !confirm(`Sudah ada order ${dp[0].nama} dengan nomor & tanggal yang sama.\nTetap simpan sebagai order baru (dobel)?`)) return;
     if (o.id && o.counted_value != null && row.wa !== o.wa) throw new Error('No WA orderan yang sudah selesai tidak bisa diubah. Hapus orderan ini lalu input ulang.');
     const { error } = o.id ? await sb.from('orders').update(row).eq('id', o.id) : await sb.from('orders').insert(row);
     if (error) throw error;
@@ -846,12 +861,102 @@ function renderRekap() {
   $('#r-people').innerHTML = (sec('Rekap Korlap', 'korlap') + sec('Rekap Teknisi', 'teknisi')) || '<p class="muted">Belum ada teknisi/korlap. Tambahkan di menu Master & Pengaturan.</p>';
 }
 
+/* ===== PEMASARAN (Meta Ads) ===== */
+async function loadAds() {
+  const f = F.mkt;
+  S.ads = await fetchAll(() => sb.from('ad_daily').select('*').gte('tanggal', f.from).lte('tanggal', f.to).order('tanggal', { ascending: false }).order('id'));
+}
+function adForm(x) {
+  openModal(`<h3>${x ? 'Edit' : 'Catat'} Iklan Harian — Meta Ads</h3><div class="form">
+    <label>Tanggal<input type="date" id="ad-d" value="${x ? x.tanggal : today()}"></label>
+    <div class="two"><label>Biaya iklan (Rp)<input type="number" min="0" id="ad-b" value="${x ? num(x.biaya) : ''}" inputmode="numeric"></label>
+    <label>Kontak masuk (chat WA)<input type="number" min="0" id="ad-k" value="${x ? num(x.kontak) : ''}" inputmode="numeric"></label></div>
+    <label>Catatan (opsional)<input id="ad-n" value="${esc(x && x.note)}" placeholder="mis. ganti materi iklan, naik budget"></label>
+    <div id="ad-st" class="muted"></div>
+    <div class="acts"><button class="pri" id="ad-ok">Simpan</button><button id="ad-no">Batal</button></div></div>`);
+  /* kalau tanggal sudah pernah dicatat: tampilkan datanya, simpan = perbarui (tidak dobel) */
+  const fill = () => {
+    const d = $('#ad-d').value, ex = (S.ads.find(y => y.tanggal === d) || null);
+    $('#ad-st').textContent = ex && (!x || ex.id !== x.id) ? 'Tanggal ini sudah dicatat — data dimuat, simpan akan memperbarui.' : '';
+    if (ex && (!x || ex.id !== x.id)) { $('#ad-b').value = num(ex.biaya); $('#ad-k').value = num(ex.kontak); $('#ad-n').value = ex.note || ''; }
+  };
+  if (!x) $('#ad-d').onchange = fill; else $('#ad-d').onchange = fill;
+  $('#ad-no').onclick = closeModal;
+  $('#ad-ok').onclick = run(async () => {
+    const row = { tanggal: $('#ad-d').value, platform: 'meta', biaya: num($('#ad-b').value), kontak: Math.round(num($('#ad-k').value)), note: $('#ad-n').value.trim() };
+    if (!row.tanggal) throw new Error('Isi tanggal');
+    if (row.biaya <= 0 && row.kontak <= 0) throw new Error('Isi biaya iklan atau jumlah kontak');
+    if (x && x.tanggal !== row.tanggal) { const d = await sb.from('ad_daily').delete().eq('id', x.id); if (d.error) throw d.error; }
+    const { error } = await sb.from('ad_daily').upsert(row, { onConflict: 'tanggal,platform' }); if (error) throw error;
+    closeModal(); await loadAds(); renderPemasaran(); toast('Tersimpan');
+  });
+}
+async function viewPemasaran() {
+  const f = F.mkt;
+  $('#view').innerHTML = `<div class="bar"><label>Dari <input type="date" id="m-from" value="${f.from}"></label><label>Sampai <input type="date" id="m-to" value="${f.to}"></label>
+    <span style="flex:1"></span><button class="pri" id="m-add">+ Catat iklan hari ini</button></div><div id="m-body"><p class="muted">Memuat…</p></div>`;
+  const reload = run(async () => { if (!f.from || !f.to || f.from > f.to) throw new Error('Rentang tanggal tidak valid'); await loadAds(); renderPemasaran(); });
+  $('#m-from').onchange = e => { f.from = e.target.value; reload(); };
+  $('#m-to').onchange = e => { f.to = e.target.value; reload(); };
+  $('#m-add').onclick = () => adForm();
+  $('#m-body').onclick = run(async e => {
+    const b = e.target.closest('[data-act]'); if (!b) return;
+    const x = S.ads.find(y => y.id === b.closest('tr').dataset.id); if (!x) return;
+    if (b.dataset.act === 'edit') adForm(x);
+    else if (b.dataset.act === 'del') {
+      if (!confirm(`Hapus catatan iklan ${fmtD(x.tanggal)}?`)) return;
+      const { error } = await sb.from('ad_daily').delete().eq('id', x.id); if (error) throw error;
+      await loadAds(); renderPemasaran(); toast('Dihapus');
+    }
+  });
+  await loadAds(); renderPemasaran();
+}
+function renderPemasaran() {
+  const f = F.mkt, ads = S.ads;
+  const biaya = sumBy(ads, a => num(a.biaya)), kontak = sumBy(ads, a => num(a.kontak));
+  /* order dari Meta: berdasarkan tanggal order & sumber; omset: yang selesai & lunas */
+  const om = S.orders.filter(o => o.status !== 'cancel' && o.sumber === 'meta' && o.tgl_order >= f.from && o.tgl_order <= f.to);
+  const oms = S.orders.filter(o => o.status === 'selesai' && o.cust_lunas !== false && o.sumber === 'meta' && o.tgl_selesai >= f.from && o.tgl_selesai <= f.to);
+  const omset = sumBy(oms, o => num(o.total) - num(o.tip)), laba = sumBy(oms, o => num(o.bagian_owner));
+  const dv = (a, b) => (b > 0 ? a / b : null), R = v => (v == null ? '–' : rp(Math.round(v))), P = v => (v == null ? '–' : (v * 100).toFixed(1).replace('.0', '') + '%');
+  const cpl = dv(biaya, kontak), cac = dv(biaya, om.length), conv = dv(om.length, kontak), roas = dv(omset, biaya);
+  const bk = buckets(f.from, f.to), vb = {}, vk = {}; bk.keys.forEach(k => { vb[k] = 0; vk[k] = 0; });
+  const kf = d => (bk.monthly ? d.slice(0, 7) : d);
+  ads.forEach(a => { const k = kf(a.tanggal); if (k in vb) { vb[k] += num(a.biaya); vk[k] += num(a.kontak); } });
+  const ser = o => bk.keys.map(k => ({ label: bk.label(k), v: Math.round(o[k]) }));
+  const labaIklan = laba - biaya;
+  $('#m-body').innerHTML = `
+  <div class="cards c3">
+    <div class="card"><small>Biaya iklan</small><b>${rp(biaya)}</b></div>
+    <div class="card"><small>Kontak masuk</small><b>${kontak.toLocaleString('id-ID')}</b></div>
+    <div class="card"><small>Biaya per kontak</small><b>${R(cpl)}</b></div>
+    <div class="card"><small>Order dari Meta</small><b>${om.length}</b></div>
+    <div class="card"><small>Kontak → order</small><b>${P(conv)}</b></div>
+    <div class="card"><small>Biaya per order</small><b>${R(cac)}</b></div>
+  </div>
+  <div class="cards c3">
+    <div class="card"><small>Omset dari Meta (selesai &amp; lunas)</small><b>${rp(omset)}</b></div>
+    <div class="card"><small>ROAS (omset ÷ biaya iklan)</small><b>${roas == null ? '–' : roas.toFixed(1).replace('.0', '') + '×'}</b></div>
+    <div class="card"><small>Bagian Kurasin − biaya iklan</small><b class="${labaIklan < 0 ? 'neg' : 'pos'}">${rp(labaIklan)}</b></div>
+  </div>
+  <div class="cols2">
+    <div><h3>Biaya iklan <span class="muted" style="font-weight:400">per ${bk.monthly ? 'bulan' : 'hari'}</span></h3><div class="card">${netChart(ser(vb))}</div></div>
+    <div><h3>Kontak masuk <span class="muted" style="font-weight:400">per ${bk.monthly ? 'bulan' : 'hari'}</span></h3><div class="card">${netChart(ser(vk))}</div></div>
+  </div>
+  <div class="muted" style="margin:6px 0 14px">Terhubung ke tab lain: pilih <b>Sumber order = Meta Ads</b> di form order untuk menghitung order, omset, dan ROAS dari iklan. Biaya iklan otomatis masuk ke <b>Laporan</b> sebagai biaya (Iklan Meta Ads), jadi tidak perlu diinput dua kali.</div>
+  <h3>Catatan harian</h3>
+  <div class="tw"><table><thead><tr><th>Tanggal</th><th class="r">Biaya iklan</th><th class="r">Kontak</th><th class="r">Biaya / kontak</th><th>Catatan</th><th></th></tr></thead><tbody>
+  ${ads.map(a => `<tr data-id="${a.id}"><td class="nw">${fmtD(a.tanggal)}</td><td class="r nw">${rp(a.biaya)}</td><td class="r">${num(a.kontak)}</td><td class="r nw">${R(dv(num(a.biaya), num(a.kontak)))}</td><td class="muted">${esc(a.note)}</td><td class="nw"><button data-act="edit">✎ Edit</button> <button class="x" data-act="del">🗑 Hapus</button></td></tr>`).join('') || '<tr><td colspan="6" class="muted" style="text-align:center;padding:22px">Belum ada catatan iklan di rentang tanggal ini. Klik “Catat iklan hari ini”.</td></tr>'}
+  </tbody></table></div>`;
+}
+
 /* ===== LAPORAN ===== */
 const BLN = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
 const shortRp = v => { const a = Math.abs(v), g = v < 0 ? '-' : ''; if (a >= 1e6) return g + (a / 1e6).toFixed(a >= 1e7 ? 0 : 1).replace('.0', '') + 'jt'; if (a >= 1e3) return g + Math.round(a / 1e3) + 'rb'; return g + Math.round(a); };
 async function loadExpenses() {
   const f = F.lap;
   S.expenses = await fetchAll(() => sb.from('expenses').select('*').gte('tanggal', f.from).lte('tanggal', f.to).order('tanggal').order('created_at'));
+  S.adsLap = await fetchAll(() => sb.from('ad_daily').select('*').gte('tanggal', f.from).lte('tanggal', f.to).order('tanggal').order('id'));
 }
 function buckets(from, to) {
   const days = Math.round((new Date(to + 'T00:00:00') - new Date(from + 'T00:00:00')) / 864e5) + 1;
@@ -918,7 +1023,8 @@ function renderLaporan() {
   const penjualan = sumBy(os, o => num(o.total) - num(o.tip));
   const bagian = sumBy(os, o => num(o.bagian_pelaksana) - num(o.tip)), komisi = sumBy(os, o => num(o.komisi_korlap)), modal = bagian + komisi;
   const pembelian = sumBy(ex.filter(e => e.kategori === 'pembelian'), e => num(e.nominal));
-  const biayaRows = ex.filter(e => e.kategori === 'biaya'), biaya = sumBy(biayaRows, e => num(e.nominal));
+  const adsL = S.adsLap || [], iklan = sumBy(adsL, a => num(a.biaya));
+  const biayaRows = ex.filter(e => e.kategori === 'biaya'), biaya = sumBy(biayaRows, e => num(e.nominal)) + iklan;
   const kotor = penjualan - pembelian - modal, bersih = kotor - biaya;
   const cls = v => (v < 0 ? 'neg' : 'pos');
   /* grafik laba bersih: laba order (bagian Kurasin) - pembelian - biaya, per hari / per bulan */
@@ -926,6 +1032,7 @@ function renderLaporan() {
   const kf = d => (bk.monthly ? d.slice(0, 7) : d);
   os.forEach(o => { const k = kf(o.tgl_selesai); if (k in val) val[k] += num(o.bagian_owner); });
   ex.forEach(e => { const k = kf(e.tanggal); if (k in val) val[k] -= num(e.nominal); });
+  adsL.forEach(a => { const k = kf(a.tanggal); if (k in val) val[k] -= num(a.biaya); });
   const series = bk.keys.map(k => ({ label: bk.label(k), v: Math.round(val[k]) }));
   /* 5 teratas */
   const items = {}, custs = {};
@@ -941,6 +1048,7 @@ function renderLaporan() {
   const top = (obj, key) => Object.values(obj).sort((a, b) => b[key] - a[key]).slice(0, 5);
   const rank = (title, rows, fmt, sub) => `<div class="card"><h4 style="margin:0 0 10px">${title}</h4>${rows.length ? `<ol class="rank">${rows.map((r, i) => `<li><span class="rk">${i + 1}</span><span class="rn">${esc(r.name)}<small class="muted">${sub(r)}</small></span><b>${fmt(r)}</b></li>`).join('')}</ol>` : '<p class="muted">Belum ada data</p>'}</div>`;
   const grp = {}; biayaRows.forEach(e => { const k = e.keterangan || '-'; grp[k] = (grp[k] || 0) + num(e.nominal); });
+  if (iklan) grp['Iklan Meta Ads (dari tab Pemasaran)'] = iklan;
   const days = Math.round((new Date(f.to + 'T00:00:00') - new Date(f.from + 'T00:00:00')) / 864e5) + 1;
   $('#l-body').innerHTML = `
   <div class="cards">

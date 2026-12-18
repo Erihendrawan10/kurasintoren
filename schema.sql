@@ -149,3 +149,12 @@ begin
   end loop;
   alter table orders add constraint orders_status_check check (status in ('baru','selesai','cancel'));
 end $$;
+
+-- ===== Tambahan v5 (aman dijalankan ulang): reset setoran & urutan kartu =====
+alter table setoran_payments add column if not exists order_ids uuid[] default '{}';
+alter table workers add column if not exists urutan int default 0;
+
+-- ===== Tambahan v6 (aman dijalankan ulang): tip & status lunas pembayaran customer =====
+alter table orders add column if not exists tip numeric default 0;
+alter table orders add column if not exists cust_lunas boolean default true;
+alter table orders add column if not exists cust_tgl_lunas date;

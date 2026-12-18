@@ -11,7 +11,15 @@ const today = () => isoLocal(new Date());
 const monthStart = () => { const d = new Date(); return isoLocal(new Date(d.getFullYear(), d.getMonth(), 1)); };
 const fmtD = s => (s ? s.split('-').reverse().join('/') : '');
 const longD = s => new Date(s + 'T00:00:00').toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric' });
-const normWA = v => { let d = String(v || '').replace(/\D/g, ''); if (d.startsWith('0')) d = '62' + d.slice(1); else if (d.startsWith('8')) d = '62' + d; return d; };
+const normWA = v => {
+  let d = String(v || '').replace(/\D/g, '');
+  if (d.startsWith('00')) d = d.slice(2);
+  if (d.startsWith('620')) d = '62' + d.slice(3);      // +62 0812...
+  else if (d.startsWith('62')) { /* sudah format 62 */ }
+  else if (d.startsWith('0')) d = '62' + d.slice(1);   // 0812...
+  else if (d.startsWith('8')) d = '62' + d;            // 812... (tanpa 0)
+  return d;
+};
 const dispWA = w => (w && w.startsWith('62') ? '0' + w.slice(2) : (w || ''));
 const tc = s => String(s || '').toLowerCase().replace(/(^|[\s.\-\/(])([a-z])/g, (m, a, b) => a + b.toUpperCase()).replace(/\bDki\b/, 'DKI').replace(/\bDi\b/, 'DI');
 const noKw = o => 'KW-' + String(o.no_urut || 0).padStart(4, '0');
@@ -57,24 +65,23 @@ const REK = new Set();
 const wname = id => (S.workers.find(w => w.id === id) || {}).nama || '';
 
 /* ===== Hitung pembagian =====
-   total tagihan    = harga standar - diskon + penyesuaian
-   bagian teknisi   = modal jasa (jika kosong: 45% x harga standar), TIDAK terpengaruh diskon
-   bagian korlap    = 50% x harga standar, jika korlap yang mengerjakan
-   komisi korlap    = 5% x TOTAL TAGIHAN, hanya jika dikerjakan teknisi
-   bagian owner     = total tagihan - bagian pelaksana - komisi
-   (diskon, kelebihan, kekurangan ditanggung/dinikmati owner sepenuhnya) */
-function hitung(items, diskon, pen, role, adaKorlap) {
-  const s = S.settings; let std = 0, bagian = 0;
+   dasar tagihan    = harga standar - diskon
+   total tagihan    = dasar tagihan + tip
+   bagian pelaksana = nominal "bagian pelaksana" jasa; jika kosong: 45% (teknisi) / 50% (korlap) x harga standar
+                      + tip (100% untuk pelaksana)
+   komisi korlap    = 5% x dasar tagihan (tip TIDAK dihitung), hanya jika dikerjakan teknisi
+   bagian owner     = total tagihan - bagian pelaksana - komisi   (diskon ditanggung owner) */
+function hitung(items, diskon, tip, role, adaKorlap) {
+  const s = S.settings; let std = 0, share = 0;
+  const pct = (role === 'korlap' ? num(s.pct_korlap) : num(s.pct_teknisi)) / 100;
   items.forEach(i => {
     std += i.harga * i.qty;
-    const per = role === 'korlap' ? i.harga * num(s.pct_korlap) / 100
-      : (i.modal > 0 ? i.modal : i.harga * num(s.pct_teknisi) / 100);
-    bagian += per * i.qty;
+    share += (i.modal > 0 ? i.modal : i.harga * pct) * i.qty;
   });
-  bagian = Math.round(bagian);
-  const total = std - diskon + pen;
-  const komisi = role !== 'korlap' && adaKorlap ? Math.round(total * num(s.komisi_korlap) / 100) : 0;
-  return { std, mod: bagian, total, bagian, komisi, owner: total - bagian - komisi };
+  share = Math.round(share);
+  const base = std - diskon, total = base + tip, bagian = share + tip;
+  const komisi = role !== 'korlap' && adaKorlap ? Math.round(base * num(s.komisi_korlap) / 100) : 0;
+  return { std, mod: share, base, total, tip, bagian, komisi, owner: total - bagian - komisi };
 }
 
 /* ===== Init & auth ===== */
@@ -102,13 +109,14 @@ async function start() {
   await loadMaster();
   S.orders = await fetchAll(() => sb.from('orders').select('*').order('tgl_order', { ascending: false }).order('created_at', { ascending: false }).order('id'));
   S.customers = await fetchAll(() => sb.from('customers').select('*').order('wa'));
+  await loadPayments();
   await go(TAB);
-  loadWilayah().catch(e => { console.error(e); toast('Data kecamatan gagal dimuat — isi kab/kota & provinsi manual', true); });
+  ensureWilayah().catch(e => { console.error(e); toast('Data kecamatan gagal dimuat — isi kab/kota & provinsi manual', true); });
 }
 async function loadMaster() {
   const [st, w, sv] = await Promise.all([
     sb.from('settings').select('*').eq('id', 1).single(),
-    sb.from('workers').select('*').order('nama'),
+    sb.from('workers').select('*').order('urutan').order('nama'),
     sb.from('services').select('*').order('nama')
   ]);
   for (const r of [st, w, sv]) if (r.error) throw r.error;
@@ -130,8 +138,31 @@ async function go(t) {
 
 /* ===== Wilayah (kecamatan -> kab/kota -> provinsi) ===== */
 async function pool(items, n, fn) { let i = 0; await Promise.all(Array.from({ length: n }, async () => { while (i < items.length) await fn(items[i++]); })); }
-const WIL_BASE = 'https://emsifa.github.io/api-wilayah-indonesia/api/';
-async function wj(u) { const r = await fetch(WIL_BASE + u); if (!r.ok) throw new Error('Gagal memuat ' + u); return r.json(); }
+const WIL_BASES = ['https://emsifa.github.io/api-wilayah-indonesia/api/', 'https://www.emsifa.com/api-wilayah-indonesia/api/'];
+async function wj(u) {
+  let err;
+  for (const b of WIL_BASES) {
+    try { const r = await fetch(b + u); if (!r.ok) throw new Error('HTTP ' + r.status); return await r.json(); } catch (e) { err = e; }
+  }
+  throw new Error('Gagal memuat data wilayah (' + u + '): ' + (err && err.message));
+}
+let wilP = null;
+function ensureWilayah(force) {
+  if (!force && S.wilayah.length) return Promise.resolve();
+  if (!wilP || force) wilP = loadWilayah(force).catch(e => { wilP = null; throw e; });
+  return wilP;
+}
+const wnorm = t => String(t || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+function wilSearch(q) {
+  const n = wnorm(q), toks = n.split(' ').filter(Boolean); if (n.length < 2) return [];
+  const first = [], rest = [];
+  for (const w of S.wilayah) {
+    w._h = w._h || wnorm(w.kec + ' ' + w.kota + ' ' + w.prov); w._k = w._k || wnorm(w.kec);
+    if (!toks.every(t => w._h.includes(t))) continue;
+    (w._k.startsWith(toks[0]) ? first : rest).push(w);
+  }
+  return first.concat(rest).slice(0, 8);
+}
 async function loadWilayah(force) {
   const ids = JSON.parse(localStorage.getItem('wil_prov') || '["31","32","36"]');
   if (!force) {
@@ -171,10 +202,9 @@ async function viewOrders() {
   <div class="bar">
     <button id="o-copy">📋 Salin untuk spreadsheet</button>
     <label class="chk"><input type="checkbox" id="o-hdr"> dengan header</label>
-    <label class="chk"><input type="checkbox" id="o-all"> pilih semua</label>
     <span id="o-info" class="muted"></span>
   </div>
-  <div id="o-list" class="olist"></div>`;
+  <div class="tw"><table class="otbl"><thead><tr><th><input type="checkbox" id="o-all" title="Pilih semua"></th><th>Tgl</th><th>Customer</th><th>Lokasi</th><th>Status</th><th>Pelaksana</th><th class="r">Total</th><th>Aksi</th></tr></thead><tbody id="o-list"></tbody></table></div>`;
   $('#o-new').onclick = () => orderForm();
   $('#o-from').onchange = e => { f.from = e.target.value; renderOrderList(); };
   $('#o-to').onchange = e => { f.to = e.target.value; renderOrderList(); };
@@ -200,6 +230,7 @@ async function viewOrders() {
       case 'done': case 'finish': finishForm(o); break;
       case 'kw': showReceipt(o.id); break;
       case 'resched': reschedForm(o); break;
+      case 'lunas': lunasForm(o); break;
       case 'cancel': await setOrderStatus(o, 'cancel', `Cancel orderan ${o.nama}?\nOrderan tidak akan masuk rekap setoran dan data customer.`); break;
       case 'reopen': await setOrderStatus(o, 'baru'); break;
       case 'del': await deleteOrder(o); break;
@@ -211,7 +242,7 @@ function updOInfo() { const l = filteredOrders(); $('#o-info').textContent = `${
 function orderActions(o) {
   const b = (act, label, cls = '') => `<button class="${cls}" data-act="${act}" data-id="${o.id}">${label}</button>`;
   if (o.status === 'baru') return b('done', '✔ Done', 'pri') + b('resched', '📅 Reschedule') + b('edit', '✎ Edit') + b('cancel', '✖ Cancel', 'warn') + b('del', '🗑 Hapus', 'x');
-  if (o.status === 'selesai') return b('kw', '🧾 Kwitansi', 'pri') + b('finish', '✎ Ubah pengerjaan') + b('edit', '✎ Edit') + b('del', '🗑 Hapus', 'x');
+  if (o.status === 'selesai') return (o.cust_lunas === false ? b('lunas', '💰 Lunas', 'pri') : '') + b('kw', '🧾 Kwitansi', o.cust_lunas === false ? '' : 'pri') + b('finish', '✎ Ubah pengerjaan') + b('edit', '✎ Edit') + b('del', '🗑 Hapus', 'x');
   return b('reopen', '↺ Aktifkan lagi', 'pri') + b('edit', '✎ Edit') + b('del', '🗑 Hapus', 'x');
 }
 function renderOrderList() {
@@ -219,28 +250,40 @@ function renderOrderList() {
   $('#o-chips').innerHTML = [['', 'Semua', base.length], ['baru', 'Menunggu', cnt('baru')], ['selesai', 'Selesai', cnt('selesai')], ['cancel', 'Cancel', cnt('cancel')]]
     .map(([k, n, c]) => `<button class="chip ${F.orders.status === k ? 'on' : ''}" data-st="${k}">${n} <span>${c}</span></button>`).join('');
   $('#o-list').innerHTML = l.slice(0, 300).map(o => {
-    const late = o.status === 'baru' && o.tgl_order < today() ? '<span class="late">lewat jadwal</span>' : '';
+    const late = o.status === 'baru' && o.tgl_order < today() ? '<br><span class="late">lewat jadwal</span>' : '';
     const addr = /^https?:\/\//i.test((o.alamat || '').trim()) ? `<a href="${esc(o.alamat.trim())}" target="_blank" rel="noopener">📍 Buka Maps</a>` : esc(o.alamat);
     const wil = [o.kecamatan, shortKota(o.kota)].filter(Boolean).join(', ');
-    return `<div class="ocard ${o.status}">
-      <label class="osel">${o.status === 'cancel' ? '' : `<input type="checkbox" data-sel="${o.id}" ${SEL.has(o.id) ? 'checked' : ''}>`}</label>
-      <div class="omain">
-        <div class="otop"><b>${esc(o.nama)}</b><span class="badge ${o.status}">${ST[o.status] || o.status}</span>${late}</div>
-        <div class="oline">📅 ${fmtD(o.tgl_order)} · 📱 ${esc(dispWA(o.wa))}</div>
-        ${wil ? `<div class="oline">${esc(wil)}</div>` : ''}
-        ${addr ? `<div class="oline oaddr">${addr}</div>` : ''}
-        ${o.note ? `<div class="muted">📝 ${esc(o.note)}</div>` : ''}
-      </div>
-      <div class="ometa">${o.status === 'selesai' ? `<b>${rp(o.total)}</b>` : ''}${wname(o.worker_id) ? `<span class="muted">${esc(wname(o.worker_id))}</span>` : ''}</div>
-      <div class="oacts">${orderActions(o)}</div>
-    </div>`;
-  }).join('') || '<div class="empty">Belum ada orderan di filter ini</div>';
+    const belum = o.status === 'selesai' && o.cust_lunas === false ? ' <span class="badge cancel">Belum lunas</span>' : '';
+    return `<tr class="${o.status}">
+      <td>${o.status === 'cancel' ? '' : `<input type="checkbox" data-sel="${o.id}" ${SEL.has(o.id) ? 'checked' : ''}>`}</td>
+      <td class="nw">${fmtD(o.tgl_order)}${late}</td>
+      <td><b>${esc(o.nama)}</b><br><span class="muted">${esc(dispWA(o.wa))}</span></td>
+      <td>${esc(wil)}${addr ? `<div class="muted oaddr">${addr}</div>` : ''}${o.note ? `<div class="muted">📝 ${esc(o.note)}</div>` : ''}</td>
+      <td><span class="badge ${o.status}">${ST[o.status] || o.status}</span>${belum}</td>
+      <td>${esc(wname(o.worker_id))}</td>
+      <td class="r nw">${o.status === 'selesai' ? rp(o.total) : ''}</td>
+      <td class="tact">${orderActions(o)}</td></tr>`;
+  }).join('') || '<tr><td colspan="8" class="muted" style="text-align:center;padding:28px">Belum ada orderan di filter ini</td></tr>';
   updOInfo();
 }
 async function setOrderStatus(o, status, ask) {
   if (ask && !confirm(ask)) return;
   const { error } = await sb.from('orders').update({ status }).eq('id', o.id); if (error) throw error;
   await reloadOrders(); toast(status === 'cancel' ? 'Orderan dicancel' : 'Orderan diaktifkan lagi');
+}
+function lunasForm(o) {
+  openModal(`<h3>Tandai Lunas — ${esc(o.nama)}</h3><div class="form">
+    <div class="calc"><div><span>Total tagihan</span><b>${rp(o.total)}</b></div></div>
+    <div class="two"><label>Pembayaran<select id="ln-m"><option value="pelaksana">Cash</option><option value="owner">Transfer</option></select></label>
+    <label>Tanggal bayar<input type="date" id="ln-d" value="${today()}"></label></div>
+    <div class="acts"><button class="pri" id="ln-ok">✔ Lunas & buka kwitansi</button><button id="ln-no">Batal</button></div></div>`);
+  $('#ln-m').value = o.diterima_oleh || 'pelaksana';
+  $('#ln-no').onclick = closeModal;
+  $('#ln-ok').onclick = run(async () => {
+    const { error } = await sb.from('orders').update({ cust_lunas: true, cust_tgl_lunas: $('#ln-d').value || today(), diterima_oleh: $('#ln-m').value }).eq('id', o.id);
+    if (error) throw error;
+    closeModal(); await reloadOrders(); toast('Ditandai lunas'); showReceipt(o.id);
+  });
 }
 function reschedForm(o) {
   openModal(`<h3>Reschedule — ${esc(o.nama)}</h3>
@@ -261,13 +304,15 @@ function orderForm(o) {
   <form id="of" class="form">
     <div class="two">
       <label>Tanggal order<input type="date" name="tgl_order" required value="${o.tgl_order}"></label>
-      <label>No WA<input name="wa" required inputmode="tel" value="${esc(dispWA(o.wa))}" placeholder="08xxxxxxxxxx"></label>
+      <label>No WA<input name="wa" required inputmode="tel" value="${esc(dispWA(o.wa))}" placeholder="08xx / +62xx / 62xx / 8xx"></label>
     </div>
     <div id="cust-hint" class="hint"></div>
+    <div id="cancel-hint" class="hint amber"></div>
     <label>Nama<input name="nama" required value="${esc(o.nama)}"></label>
     <label>Alamat lengkap / link Maps<textarea name="alamat" rows="3">${esc(o.alamat)}</textarea></label>
-    <label>Kecamatan (ketik lalu pilih — kab/kota & provinsi terisi otomatis)<input name="kecamatan" list="dl-kec" autocomplete="off" value="${esc(o.kecamatan)}"></label>
-    <datalist id="dl-kec">${S.wilayah.map(w => `<option value="${esc(w.label)}">`).join('')}</datalist>
+    <div class="field"><span class="flabel">Kecamatan — ketik nama lalu pilih dari daftar (kab/kota & provinsi terisi otomatis)</span>
+      <div class="ac"><input name="kecamatan" autocomplete="off" value="${esc(o.kecamatan)}"><div class="ac-list" id="ac-list" hidden></div></div>
+      <div id="wil-st" class="muted"></div></div>
     <div class="two">
       <label>Kab/Kota<input name="kota" value="${esc(o.kota)}"></label>
       <label>Provinsi<input name="provinsi" value="${esc(o.provinsi)}"></label>
@@ -277,19 +322,54 @@ function orderForm(o) {
   </form>`);
   const f = $('#of').elements;
   const hint = () => {
-    const w = normWA(f.wa.value); const c = w.length >= 9 && S.customers.find(x => x.wa === w);
+    const w = normWA(f.wa.value), ok = w.length >= 9;
+    const c = ok && S.customers.find(x => x.wa === w);
     $('#cust-hint').innerHTML = c ? `Customer lama: <b>${esc(c.nama)}</b> · ${c.jumlah_order}× order · total ${rp(c.total_value)} · terakhir ${rp(c.last_value)}. Orderan ini dihitung sebagai <b>repeat order</b>.` : '';
+    const cx = isNew && ok ? S.orders.filter(x => x.status === 'cancel' && x.wa === w).slice(0, 3) : [];
+    $('#cancel-hint').innerHTML = cx.length ? `Ada orderan <b>cancel</b> dari nomor ini. Aktifkan kembali dengan tanggal di atas: ${cx.map(x => `<button type="button" data-react="${x.id}">${fmtD(x.tgl_order)}${x.kecamatan ? ' · ' + esc(x.kecamatan) : ''}</button>`).join(' ')}` : '';
     if (c && isNew) for (const k of ['nama', 'alamat', 'kecamatan', 'kota', 'provinsi']) if (!f[k].value && c[k]) f[k].value = c[k];
   };
   f.wa.addEventListener('input', hint); f.wa.addEventListener('blur', hint);
-  f.kecamatan.addEventListener('change', () => {
-    const v = f.kecamatan.value.trim(); let m = S.wilayah.find(w => w.label === v);
-    if (!m) {
-      const c = S.wilayah.filter(w => w.kec.toLowerCase() === v.toLowerCase());
-      if (c.length === 1) m = c[0]; else if (c.length > 1) toast(`Ada ${c.length} kecamatan bernama itu — pilih dari daftar (lengkap dengan kota)`);
-    }
-    if (m) { f.kecamatan.value = m.kec; f.kota.value = m.kota; f.provinsi.value = m.prov; }
+  $('#cancel-hint').onclick = run(async e => {
+    const b = e.target.closest('[data-react]'); if (!b) return;
+    const x = S.orders.find(y => y.id === b.dataset.react); if (!x) return;
+    if (!$('#of').reportValidity()) return;
+    const v = Object.fromEntries(new FormData($('#of')));
+    if (!confirm(`Aktifkan kembali orderan cancel ${fmtD(x.tgl_order)} (${x.nama}) dengan tanggal ${fmtD(v.tgl_order)}?`)) return;
+    const pick = k => String(v[k] || '').trim() || x[k] || '';
+    const row = { status: 'baru', tgl_order: v.tgl_order, nama: pick('nama'), alamat: pick('alamat'), kecamatan: pick('kecamatan'), kota: pick('kota'), provinsi: pick('provinsi'), note: pick('note') };
+    const { error } = await sb.from('orders').update(row).eq('id', x.id); if (error) throw error;
+    closeModal(); await reloadOrders(); toast('Orderan diaktifkan kembali');
   });
+  /* kecamatan: autocomplete -> kab/kota & provinsi */
+  const acl = $('#ac-list');
+  const pickW = w => { f.kecamatan.value = w.kec; f.kota.value = w.kota; f.provinsi.value = w.prov; acl.hidden = true; };
+  const showAc = () => {
+    const m = wilSearch(f.kecamatan.value);
+    if (!m.length) { acl.hidden = true; return; }
+    acl._m = m;
+    acl.innerHTML = m.map((w, i) => `<div class="ac-item" data-i="${i}"><b>${esc(w.kec)}</b><span class="muted">${esc(w.kota)}, ${esc(w.prov)}</span></div>`).join('');
+    acl.hidden = false;
+  };
+  f.kecamatan.addEventListener('input', showAc);
+  f.kecamatan.addEventListener('focus', showAc);
+  acl.addEventListener('mousedown', e => { e.preventDefault(); const it = e.target.closest('.ac-item'); if (it && acl._m) pickW(acl._m[+it.dataset.i]); });
+  f.kecamatan.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); if (!acl.hidden && acl._m && acl._m[0]) pickW(acl._m[0]); } });
+  f.kecamatan.addEventListener('blur', () => {
+    acl.hidden = true;
+    const v = wnorm(f.kecamatan.value); if (!v) return;
+    const c = S.wilayah.filter(w => wnorm(w.kec) === v);
+    if (c.length === 1) pickW(c[0]);
+    else if (c.length > 1 && !c.some(w => w.kota === f.kota.value)) toast(`Ada ${c.length} kecamatan bernama itu — pilih dari daftar (lengkap dengan kota)`);
+  });
+  const wilInit = () => {
+    const st = $('#wil-st'); if (!st) return;
+    if (S.wilayah.length) { st.textContent = ''; return; }
+    st.textContent = 'Memuat data kecamatan…';
+    ensureWilayah().then(() => { const e = $('#wil-st'); if (e) e.textContent = ''; })
+      .catch(() => { const e = $('#wil-st'); if (!e) return; e.innerHTML = 'Data kecamatan gagal dimuat. <button type="button" id="wil-retry">Coba lagi</button> Kab/kota & provinsi bisa diisi manual.'; $('#wil-retry').onclick = () => { wilP = null; wilInit(); }; });
+  };
+  wilInit();
   $('#of-cancel').onclick = closeModal;
   $('#of-save').onclick = run(async () => {
     if (!$('#of').reportValidity()) return;
@@ -309,6 +389,7 @@ async function cleanThrDay(workerId, tanggal, exceptId) {
 }
 async function deleteOrder(o) {
   if (!confirm(`Hapus orderan ${o.nama} (${fmtD(o.tgl_order)})?`)) return;
+  if (isSettled(o) && !confirm('Orderan ini sudah termasuk setoran yang dibayar. Menghapusnya akan mengubah saldo. Tetap hapus?')) return;
   const { error } = await sb.from('orders').delete().eq('id', o.id); if (error) throw error;
   if (o.counted_value != null) {
     const c = S.customers.find(x => x.wa === o.wa);
@@ -336,7 +417,7 @@ async function deleteOrder(o) {
 
 /* -- Selesaikan / input jasa & teknisi -- */
 function itemRow(it = {}) {
-  return `<div class="irow"><input class="i-nama" list="dl-svc" placeholder="Nama jasa" value="${esc(it.nama)}"><input class="i-qty" type="number" min="1" value="${it.qty || 1}"><input class="i-harga" type="number" min="0" placeholder="Harga" aria-label="Harga" value="${it.harga ?? ''}"><input class="i-modal" type="number" min="0" placeholder="Bag. teknisi" title="Bagian teknisi per unit. Kosongkan = otomatis 45% dari harga" value="${it.modal ?? ''}"><button type="button" class="x i-del">✕</button></div>`;
+  return `<div class="irow"><input class="i-nama" list="dl-svc" placeholder="Nama jasa" value="${esc(it.nama)}"><input class="i-qty" type="number" min="1" value="${it.qty || 1}"><input class="i-harga" type="number" min="0" placeholder="Harga" aria-label="Harga" value="${it.harga ?? ''}"><input class="i-modal" type="number" min="0" placeholder="Bag. pelaksana" title="Nominal bagian pelaksana per unit. Kosongkan = otomatis 45% (teknisi) / 50% (korlap) dari harga" value="${it.modal > 0 ? it.modal : ''}"><button type="button" class="x i-del">✕</button></div>`;
 }
 function finishForm(o) {
   const actW = S.workers.filter(w => w.aktif || w.id === o.worker_id);
@@ -345,36 +426,40 @@ function finishForm(o) {
   const items = o.items && o.items.length ? o.items : [{}];
   openModal(`<h3 style="margin-top:0">${o.status === 'selesai' ? 'Ubah Pengerjaan' : 'Done — Input Pengerjaan'}: ${esc(o.nama)}</h3>
   <form id="ff" class="form">
+    ${num(o.penyesuaian) ? `<div class="hint amber">Orderan ini punya penyesuaian lama ${rp(o.penyesuaian)} yang tidak dipakai lagi. Jika perlu, isi sebagai tip.</div>` : ''}
     <div class="two">
       <label>Tanggal selesai<input type="date" name="tgl_selesai" required value="${o.tgl_selesai || today()}"></label>
       <label>Dikerjakan oleh<select name="worker_id" required><option value="">— pilih —</option>${actW.map(w => `<option value="${w.id}" ${w.id === o.worker_id ? 'selected' : ''}>${esc(w.nama)} (${w.role})</option>`).join('')}</select></label>
     </div>
     <label id="korlap-wrap">Korlap penerima komisi<select name="korlap_id"><option value="">— tanpa korlap —</option>${korlaps.map(k => `<option value="${k.id}" ${k.id === defKorlap ? 'selected' : ''}>${esc(k.nama)}</option>`).join('')}</select></label>
-    <div class="muted">Jasa yang dipesan (harga & modal bisa diubah per orderan)</div>
-    <div class="ih"><span>Jasa</span><span>Qty</span><span>Harga</span><span>Bagian teknisi</span><span></span></div>
+    <div class="muted">Jasa yang dipesan. Kolom bagian pelaksana boleh dikosongkan (otomatis 45% teknisi / 50% korlap), atau isi nominal sendiri.</div>
+    <div class="ih"><span>Jasa</span><span>Qty</span><span>Harga</span><span>Bag. pelaksana</span><span></span></div>
     <div id="items">${items.map(itemRow).join('')}</div>
     <div><button type="button" id="add-item">+ Tambah jasa</button></div>
     <datalist id="dl-svc">${S.services.filter(s => s.aktif).map(s => `<option value="${esc(s.nama)}">`).join('')}</datalist>
     <div class="two">
       <label>Diskon (Rp)<input type="number" name="diskon" min="0" value="${num(o.diskon)}"></label>
-      <label>Kelebihan (+) / kekurangan (−) (Rp)<input type="number" name="penyesuaian" value="${num(o.penyesuaian)}"></label>
+      <label>Tip (Rp) — 100% untuk pelaksana<input type="number" name="tip" min="0" value="${num(o.tip)}"></label>
     </div>
-    <label>Keterangan penyesuaian<input name="penyesuaian_ket" value="${esc(o.penyesuaian_ket)}" placeholder="mis. flushing pipa lebih panjang"></label>
-    <label>Uang customer diterima oleh<select name="diterima_oleh"><option value="pelaksana">Pelaksana (cash di lapangan, nanti disetor)</option><option value="owner">Owner (transfer langsung ke owner)</option></select></label>
+    <div class="two">
+      <label>Pembayaran<select name="diterima_oleh"><option value="pelaksana">Cash</option><option value="owner">Transfer</option></select></label>
+      <label>Status pembayaran<select name="lunas"><option value="1">Lunas</option><option value="0">Belum lunas</option></select></label>
+    </div>
     <div id="calc" class="calc"></div>
     <div class="acts"><button type="button" class="pri" id="ff-wa">✔ Done & buka kwitansi</button><button type="button" id="ff-save">Simpan saja</button><button type="button" id="ff-cancel">Batal</button></div>
   </form>`);
   $('#ff').elements.diterima_oleh.value = o.diterima_oleh || 'pelaksana';
+  $('#ff').elements.lunas.value = o.cust_lunas === false ? '0' : '1';
   const recalc = () => {
     const r = readFinish();
     $('#korlap-wrap').style.display = r.role === 'korlap' ? 'none' : '';
     const c = r.c;
-    $('#calc').innerHTML = `<div><span>Total tagihan customer</span><b>${rp(c.total)}</b></div><div><span>Bagian pelaksana (teknisi/korlap)</span><b>${rp(c.bagian)}</b></div><div><span>Komisi korlap</span><b>${rp(c.komisi)}</b></div><div><span>Bagian owner</span><b>${rp(c.owner)}</b></div>`;
+    $('#calc').innerHTML = `<div><span>Total tagihan customer</span><b>${rp(c.total)}</b></div><div><span>Bagian pelaksana${c.tip ? ' (termasuk tip)' : ''}</span><b>${rp(c.bagian)}</b></div><div><span>Komisi korlap</span><b>${rp(c.komisi)}</b></div><div><span>Bagian owner</span><b>${rp(c.owner)}</b></div>`;
   };
   $('#ff').addEventListener('input', e => {
     if (e.target.classList.contains('i-nama')) {
       const s = S.services.find(x => x.nama.toLowerCase() === e.target.value.trim().toLowerCase());
-      if (s) { const r = e.target.closest('.irow'); $('.i-harga', r).value = s.harga; $('.i-modal', r).value = s.modal; }
+      if (s) { const r = e.target.closest('.irow'); $('.i-harga', r).value = s.harga; $('.i-modal', r).value = num(s.modal) > 0 ? s.modal : ''; }
     }
     recalc();
   });
@@ -392,7 +477,7 @@ function readFinish() {
   const w = S.workers.find(x => x.id === f.worker_id.value);
   const role = w ? w.role : 'teknisi';
   const korlap_id = role === 'korlap' ? null : (f.korlap_id.value || null);
-  const c = hitung(items, num(f.diskon.value), num(f.penyesuaian.value), role, !!korlap_id);
+  const c = hitung(items, num(f.diskon.value), num(f.tip.value), role, !!korlap_id);
   return { f, items, w, role, korlap_id, c };
 }
 async function saveFinish(o, thenReceipt) {
@@ -400,11 +485,13 @@ async function saveFinish(o, thenReceipt) {
   if (!r.w) throw new Error('Pilih teknisi/korlap yang mengerjakan');
   if (!r.items.length) throw new Error('Isi minimal satu jasa');
   if (r.items.some(i => !i.nama)) throw new Error('Nama jasa belum diisi');
-  if (o.setoran_lunas && !confirm('Setoran orderan ini sudah ditandai lunas. Tetap ubah?')) return;
+  if (isSettled(o) && !confirm('Orderan ini sudah termasuk setoran yang dibayar. Mengubahnya akan mengubah saldo. Tetap ubah?')) return;
+  const lunas = f.lunas.value === '1';
   const row = {
     status: 'selesai', tgl_selesai: f.tgl_selesai.value, worker_id: r.w.id, korlap_id: r.korlap_id, items: r.items,
-    diskon: num(f.diskon.value), penyesuaian: num(f.penyesuaian.value), penyesuaian_ket: f.penyesuaian_ket.value.trim(),
-    diterima_oleh: f.diterima_oleh.value, omset_standar: c.std, total: c.total, modal_total: c.mod,
+    diskon: num(f.diskon.value), tip: c.tip, penyesuaian: 0, penyesuaian_ket: null,
+    diterima_oleh: f.diterima_oleh.value, cust_lunas: lunas, cust_tgl_lunas: lunas ? (o.cust_tgl_lunas || f.tgl_selesai.value) : null,
+    omset_standar: c.std, total: c.total, modal_total: c.mod,
     bagian_pelaksana: c.bagian, komisi_korlap: c.komisi, bagian_owner: c.owner
   };
   const { data, error } = await sb.from('orders').update(row).eq('id', o.id).select().single();
@@ -443,7 +530,8 @@ async function syncCustomer(o, total) {
 const invNo = o => 'INV-' + String(o.no_urut || 0).padStart(5, '0');
 const shortKota = k => String(k || '').replace(/^Kabupaten\s+/i, 'Kab ').replace(/^Kota Administrasi\s+/i, 'Kota ');
 const wilayahLine = o => [o.kecamatan, shortKota(o.kota)].filter(Boolean).join(' - ');
-const payLabel = o => (o.diterima_oleh === 'owner' ? 'TRANSFER' : 'CASH');
+const isLunas = o => o.cust_lunas !== false;
+const payLabel = o => (!isLunas(o) ? '' : o.diterima_oleh === 'owner' ? 'TRANSFER' : 'CASH');
 const catatanKw = o => [wname(o.worker_id), payLabel(o)].filter(Boolean).join(' - ').toUpperCase();
 const totalQty = o => (o.items || []).reduce((s, i) => s + num(i.qty), 0);
 function receiptText(o) {
@@ -451,15 +539,19 @@ function receiptText(o) {
   const items = (o.items || []).map(i => `${i.nama}\n${i.qty} Unit @ ${rp(i.harga)} = ${rp(i.harga * i.qty)}`).join('\n');
   let t = `*${s.nama_usaha || ''}*\n${s.alamat_usaha || ''}\n${s.no_wa_usaha || ''}\n\nTanggal: ${fmtD(o.tgl_selesai || o.tgl_order)}\nNo: ${invNo(o)}\n${L}\n${o.nama}\n${wilayahLine(o)}\n${L}\n${items}\n${L}`;
   if (num(o.diskon) > 0) t += `\nDiskon: -${rp(o.diskon)}`;
+  if (num(o.tip) > 0) t += `\nTip: +${rp(o.tip)}`;
   if (num(o.penyesuaian)) t += `\n${o.penyesuaian_ket || 'Penyesuaian'}: ${o.penyesuaian > 0 ? '+' : '-'}${rp(Math.abs(o.penyesuaian))}`;
-  t += `\nTotal Qty: ${totalQty(o)}\n*TOTAL: ${rp(o.total)}*\nBAYAR: ${rp(o.total)}\nKEMBALI: Rp0\n*LUNAS*\n\nCatatan: ${catatanKw(o)}\n\n${s.footer_text || 'Terima kasih sudah order'}`;
+  t += `\nTotal Qty: ${totalQty(o)}\n*TOTAL: ${rp(o.total)}*`;
+  t += isLunas(o) ? `\nBAYAR: ${rp(o.total)}\nKEMBALI: Rp0\n*LUNAS*` : `\nBAYAR: Rp0\nKURANG: ${rp(o.total)}`;
+  t += `\n\nCatatan: ${catatanKw(o)}\n\n${s.footer_text || 'Terima kasih sudah order'}`;
   return t;
 }
 function showReceipt(id) {
   const o = S.orders.find(x => x.id === id); if (!o) return;
-  const s = S.settings;
+  const s = S.settings, lunas = isLunas(o);
   const items = (o.items || []).map(i => `<div class="st-item"><b>${esc(i.nama)}</b><div class="st-r"><span>${i.qty} Unit &nbsp;&nbsp; @ ${rp(i.harga)}</span><span>${rp(i.harga * i.qty)}</span></div></div>`).join('');
   const adj = (num(o.diskon) > 0 ? `<div class="st-r"><span>Diskon</span><span>-${rp(o.diskon)}</span></div>` : '') +
+    (num(o.tip) > 0 ? `<div class="st-r"><span>Tip</span><span>+${rp(o.tip)}</span></div>` : '') +
     (num(o.penyesuaian) ? `<div class="st-r"><span>${esc(o.penyesuaian_ket || 'Penyesuaian')}</span><span>${o.penyesuaian > 0 ? '+' : '-'}${rp(Math.abs(o.penyesuaian))}</span></div>` : '');
   openModal(`<div id="receipt" class="struk">
     <div class="st-head">${s.logo_url ? `<img src="${esc(s.logo_url)}" alt="">` : ''}<div><div class="st-name">${esc(s.nama_usaha)}</div><div>${esc(s.alamat_usaha || '')}</div><div>${esc(s.no_wa_usaha || '')}</div></div></div>
@@ -469,11 +561,11 @@ function showReceipt(id) {
     <div class="st-line">${adj}
       <div class="st-r"><span>Total Qty: ${totalQty(o)}</span><span></span></div>
       <div class="st-r st-big"><span>TOTAL</span><span>${rp(o.total)}</span></div>
-      <div class="st-r"><span>BAYAR</span><span>${rp(o.total)}</span></div>
-      <div class="st-r"><span>KEMBALI</span><span>Rp0</span></div></div>
-    <div class="st-note"><small>CATATAN</small> ${esc(catatanKw(o))}</div>
+      ${lunas ? `<div class="st-r"><span>BAYAR</span><span>${rp(o.total)}</span></div><div class="st-r"><span>KEMBALI</span><span>Rp0</span></div>`
+        : `<div class="st-r"><span>BAYAR</span><span>Rp0</span></div><div class="st-r"><span>KURANG</span><span>${rp(o.total)}</span></div>`}</div>
+    ${catatanKw(o) ? `<div class="st-note"><small>CATATAN</small> ${esc(catatanKw(o))}</div>` : ''}
     <div class="st-foot">${esc(s.footer_text || 'Terima kasih sudah order').replace(/\n/g, '<br>')}</div>
-    <div class="st-stamp">LUNAS</div></div>
+    ${lunas ? '<div class="st-stamp">LUNAS</div>' : ''}</div>
     <div class="acts noprint"><button class="pri" id="kw-wa">Kirim via WhatsApp</button><button id="kw-copy">Salin teks</button><button id="kw-print">Cetak / PDF</button><button id="kw-close">Tutup</button></div>`);
   $('#kw-wa').onclick = () => window.open(`https://wa.me/${o.wa}?text=${encodeURIComponent(receiptText(o))}`, '_blank');
   $('#kw-copy').onclick = run(async () => { await copyText(receiptText(o)); toast('Teks kwitansi disalin'); });
@@ -485,7 +577,7 @@ function showReceipt(id) {
 async function viewCustomers() {
   const f = F.cust;
   $('#view').innerHTML = `<div class="bar"><input id="c-q" placeholder="Cari nama / WA / kecamatan" value="${esc(f.q)}"><button class="pri" id="c-up">⬆ Upload data customer</button><button id="c-exp">⬇ Unduh CSV</button><span id="c-info" class="muted"></span></div>
-  <div class="tw"><table class="rt"><thead><tr><th>Nama</th><th>WA</th><th>Kecamatan / Kota</th><th class="r">Order</th><th class="r">Repeat</th><th class="r">Total value</th><th class="r">Value terakhir</th><th>Order terakhir</th></tr></thead><tbody id="c-body"></tbody></table></div>`;
+  <div class="tw"><table><thead><tr><th>Nama</th><th>WA</th><th>Kecamatan / Kota</th><th class="r">Order</th><th class="r">Repeat</th><th class="r">Total value</th><th class="r">Value terakhir</th><th>Order terakhir</th></tr></thead><tbody id="c-body"></tbody></table></div>`;
   $('#c-q').oninput = e => { f.q = e.target.value; renderCust(); };
   $('#c-up').onclick = uploadCust;
   $('#c-exp').onclick = () => {
@@ -560,36 +652,51 @@ function uploadCust() {
   });
 }
 
-/* ===== REKAP SETORAN (kartu per korlap / teknisi) ===== */
+/* ===== REKAP SETORAN (kartu per korlap / teknisi) =====
+   Saldo > 0 : pekerja harus setor ke owner (piutang owner)   Saldo < 0 : owner harus bayar ke pekerja (hutang owner)
+   Klik "Simpan" pada kartu = pembayaran + menutup semua orderan yang belum disetor (sampai tanggal "Sampai").
+   Orderan yang ditutup hilang dari omset kartu; sisa hutang/piutang pindah ke "Setoran Sebelumnya".
+   "Batal pembayaran terakhir" menghapus pembayaran itu sehingga orderannya muncul kembali. */
 const setorOwner = o => (o.diterima_oleh === 'owner' ? 0 : num(o.total) - num(o.bagian_pelaksana));
 const ownerBayar = o => (o.diterima_oleh === 'owner' ? num(o.bagian_pelaksana) : 0);
-/* saldo > 0 : pekerja harus setor ke owner (piutang owner)   saldo < 0 : owner harus bayar ke pekerja (hutang owner) */
 const orderNet = (o, id) => (o.worker_id === id ? setorOwner(o) - ownerBayar(o) : 0) - (o.korlap_id === id ? num(o.komisi_korlap) : 0);
+const effP = p => (p.arah === 'setor' ? -num(p.jumlah) : num(p.jumlah));
 const sumBy = (a, fn) => a.reduce((t, x) => t + fn(x), 0);
 async function loadPayments() { S.payments = await fetchAll(() => sb.from('setoran_payments').select('*').order('created_at').order('id')); }
-const payDate = () => (F.rekap.to && F.rekap.to < today() ? F.rekap.to : today());
+const isSettled = o => S.payments.some(p => (p.order_ids || []).includes(o.id));
 
+let SETTLED = null, SETTLED_SRC = null;
+function settledOf(id) {
+  if (SETTLED_SRC !== S.payments) {
+    SETTLED = {};
+    S.payments.forEach(p => { const st = SETTLED[p.worker_id] || (SETTLED[p.worker_id] = new Set()); (p.order_ids || []).forEach(x => st.add(x)); });
+    SETTLED_SRC = S.payments;
+  }
+  return SETTLED[id] || new Set();
+}
 function personStats(w) {
   const f = F.rekap, id = w.id;
-  const mine = S.orders.filter(o => o.status === 'selesai' && o.tgl_selesai && (o.worker_id === id || o.korlap_id === id));
-  const per = mine.filter(o => o.tgl_selesai >= f.from && o.tgl_selesai <= f.to);
-  const prev = mine.filter(o => o.tgl_selesai < f.from);
   const pays = S.payments.filter(p => p.worker_id === id);
-  const own = per.filter(o => o.worker_id === id);
-  const effP = p => (p.arah === 'setor' ? -num(p.jumlah) : num(p.jumlah));
-  const sebelum = num(w.saldo_awal) + sumBy(prev, o => orderNet(o, id)) + sumBy(pays.filter(p => p.tanggal < f.from), effP);
+  const mineSet = settledOf(id);
+  /* hanya orderan yang sudah lunas dibayar customer yang masuk setoran */
+  const mine = S.orders.filter(o => o.status === 'selesai' && o.cust_lunas !== false && o.tgl_selesai && (o.worker_id === id || o.korlap_id === id));
+  /* tertutup = sudah disetor oleh dirinya; atau (sebagai korlap) sudah disetor oleh teknisinya -> komisi pindah ke Setoran Sebelumnya */
+  const closed = o => mineSet.has(o.id) || (o.korlap_id === id && o.worker_id !== id && settledOf(o.worker_id).has(o.id));
+  const open = mine.filter(o => !closed(o) && o.tgl_selesai <= f.to);
+  const per = open.filter(o => o.tgl_selesai >= f.from);
+  const old = open.filter(o => o.tgl_selesai < f.from);
+  const sebelum = num(w.saldo_awal) + sumBy(pays, effP) + sumBy(mine.filter(closed), o => orderNet(o, id)) + sumBy(old, o => orderNet(o, id));
   const periode = sumBy(per, o => orderNet(o, id));
-  const inPay = pays.filter(p => p.tanggal >= f.from && p.tanggal <= f.to);
-  const disetor = sumBy(inPay.filter(p => p.arah === 'setor'), p => num(p.jumlah));
-  const dibayar = sumBy(inPay.filter(p => p.arah === 'bayar'), p => num(p.jumlah));
+  const own = per.filter(o => o.worker_id === id);
   return {
-    w, per, own, pays, sebelum, periode, disetor, dibayar, akhir: sebelum + periode - disetor + dibayar,
-    omset: sumBy(own, o => num(o.total)), bagian: sumBy(own, o => num(o.bagian_pelaksana)), diskon: sumBy(own, o => num(o.diskon)),
+    w, per, own, open, pays, last: pays[pays.length - 1], sebelum, periode, akhir: sebelum + periode,
+    omset: sumBy(own, o => num(o.total)), tip: sumBy(own, o => num(o.tip)), bagian: sumBy(own, o => num(o.bagian_pelaksana) - num(o.tip)),
+    diskon: sumBy(own, o => num(o.diskon)), owner: sumBy(own, o => num(o.bagian_owner)),
     cash: sumBy(own.filter(o => o.diterima_oleh !== 'owner'), o => num(o.total)), transfer: sumBy(own.filter(o => o.diterima_oleh === 'owner'), o => num(o.total)),
     komisi: sumBy(per.filter(o => o.korlap_id === id), o => num(o.komisi_korlap))
   };
 }
-function rekapCard(st) {
+function rekapCard(st, idx, len) {
   const w = st.w, s = S.settings, pct = w.role === 'korlap' ? num(s.pct_korlap) : num(s.pct_teknisi);
   const cls = v => (v > 0 ? 'pos' : v < 0 ? 'neg' : '');
   const lbl = st.akhir > 0 ? 'harus disetor ke owner' : st.akhir < 0 ? 'owner harus bayar ke ' + w.nama : 'lunas';
@@ -597,26 +704,38 @@ function rekapCard(st) {
     const peran = o.worker_id === w.id ? 'Pelaksana' : 'Korlap (komisi)';
     return `<tr><td>${fmtD(o.tgl_selesai)}</td><td>${esc(o.nama)}</td><td>${peran}</td><td class="r">${rp(o.total)}</td><td class="r">${rp(orderNet(o, w.id))}</td></tr>`;
   }).join('') || '<tr><td colspan="5" class="muted">Tidak ada orderan di periode ini</td></tr>';
+  const lastTxt = st.last ? `Pembayaran terakhir: ${fmtD(st.last.tanggal)} · ${rp(st.last.jumlah)} (${st.last.arah === 'setor' ? 'disetor ke owner' : 'dibayar owner'})` : '';
   return `<div class="pcard" data-id="${w.id}">
-    <div class="pc-name">${esc(w.nama)}</div><div class="muted" style="margin-bottom:8px">${w.role === 'korlap' ? 'Korlap' : 'Teknisi'}</div>
+    <div class="pc-head"><div><div class="pc-name">${esc(w.nama)}</div><div class="muted">${w.role === 'korlap' ? 'Korlap' : 'Teknisi'}</div></div>
+      <div class="mv noimg"><button data-act="up" title="Geser ke depan" ${idx > 0 ? '' : 'disabled'}>↑</button><button data-act="down" title="Geser ke belakang" ${idx < len - 1 ? '' : 'disabled'}>↓</button></div></div>
     <div class="pc-row"><span>Omset dikerjakan (${st.own.length} order)</span><b>${rp(st.omset)}</b></div>
     <div class="pc-row"><span>Bagian ${w.role === 'korlap' ? 'korlap' : 'teknisi'} (${pct}%)</span><b>${rp(st.bagian)}</b></div>
-    <div class="pc-row"><span>Cash diterima</span><b>${rp(st.cash)}</b></div>
-    <div class="pc-row"><span>Transfer masuk (ke owner)</span><b style="color:var(--b)">${rp(st.transfer)}</b></div>
+    <div class="pc-row"><span>Cash</span><b>${rp(st.cash)}</b></div>
+    <div class="pc-row"><span>Transfer</span><b style="color:var(--pri)">${rp(st.transfer)}</b></div>
     <div class="pc-row"><span>Diskon</span><b style="color:#c77700">${rp(st.diskon)}</b></div>
+    <div class="pc-row"><span>Tip</span><b>${rp(st.tip)}</b></div>
     ${w.role === 'korlap' || st.komisi ? `<div class="pc-kom pc-row"><span>Komisi Korlap (${num(s.komisi_korlap)}% omset teknisi):</span><b>${rp(st.komisi)}</b></div>` : ''}
-    <div class="pc-row" style="border-top:1px solid var(--l);margin-top:6px"><span>Setoran Periode Ini</span><b class="${cls(st.periode)}">${rp(st.periode)}</b></div>
+    <div class="pc-row" style="border-top:1px solid var(--line);margin-top:6px"><span>Setoran Periode Ini</span><b class="${cls(st.periode)}">${rp(st.periode)}</b></div>
     <div class="pc-row"><span class="muted">Setoran Sebelumnya</span><span class="${cls(st.sebelum)}">${rp(st.sebelum)}</span></div>
-    ${st.disetor ? `<div class="pc-row"><span class="muted">Sudah disetor ke owner</span><span>-${rp(st.disetor)}</span></div>` : ''}
-    ${st.dibayar ? `<div class="pc-row"><span class="muted">Sudah dibayar owner</span><span>+${rp(st.dibayar)}</span></div>` : ''}
     <div class="pc-row pc-tot"><span style="white-space:nowrap">Total Setoran Akhir<br><small class="muted" style="background:none;padding:0">${lbl}</small></span><span><b class="${cls(st.akhir)}">${rp(st.akhir)}</b> <button class="noimg" data-act="edit" title="Atur saldo awal" style="padding:2px 8px;font-size:12px;background:#fff6d6">✏ Edit</button></span></div>
     <div class="noimg"><div class="muted" style="margin:10px 0 4px">Setoran sudah dibayar (${st.akhir >= 0 ? 'pekerja → owner' : 'owner → pekerja'}):</div>
     <div class="pc-pay"><input type="number" min="0" placeholder="0" data-k="amt"><button class="pri" data-act="pay">Simpan</button></div>
-    <button class="x" data-act="undo" style="width:100%;margin-top:8px" ${st.pays.length ? '' : 'disabled'}>↩ Batal pembayaran terakhir</button></div>
-    ${s.info_bank ? `<div class="muted" style="text-align:center;margin:10px 0 0;border-top:1px solid var(--l);padding-top:8px">${esc(s.info_bank)}</div>` : ''}
+    <div class="muted" style="margin-top:4px">Simpan = omset${w.role === 'korlap' ? ' dan komisi 5%' : ''} periode ini di-reset, sisa hutang/piutang pindah ke "Setoran Sebelumnya".</div>
+    <button class="x" data-act="undo" style="width:100%;margin-top:8px" ${st.last ? '' : 'disabled'}>↩ Batal pembayaran terakhir</button>
+    ${lastTxt ? `<div class="muted" style="margin-top:4px">${lastTxt}</div>` : ''}</div>
+    ${s.info_bank ? `<div class="muted" style="text-align:center;margin:10px 0 0;border-top:1px solid var(--line);padding-top:8px">${esc(s.info_bank)}</div>` : ''}
     <button class="noimg" data-act="img" style="width:100%;margin-top:10px">🖼 Print / Export Gambar</button>
     <details class="noimg" style="margin-top:8px"><summary class="muted" style="cursor:pointer">Rincian orderan (${st.per.length})</summary><div class="tw" style="margin-top:6px"><table><thead><tr><th>Tgl</th><th>Customer</th><th>Peran</th><th class="r">Total</th><th class="r">Setoran</th></tr></thead><tbody>${detail}</tbody></table></div></details>
   </div>`;
+}
+async function moveWorker(id, dir) {
+  const me = S.workers.find(x => x.id === id); if (!me) return;
+  const list = S.workers.filter(x => x.role === me.role);
+  const i = list.findIndex(x => x.id === id), j = i + dir; if (j < 0 || j >= list.length) return;
+  [list[i], list[j]] = [list[j], list[i]];
+  const rs = await Promise.all(list.map((x, k) => (num(x.urutan) === k ? null : sb.from('workers').update({ urutan: k }).eq('id', x.id))).filter(Boolean));
+  const bad = rs.find(r => r.error); if (bad) throw bad.error;
+  await loadMaster(); renderRekap();
 }
 async function viewRekap() {
   const f = F.rekap;
@@ -625,7 +744,7 @@ async function viewRekap() {
   $('#view').innerHTML = `<div class="bar">
     <label>Dari <input type="date" id="r-from" value="${f.from}"></label><label>Sampai <input type="date" id="r-to" value="${f.to}"></label>
     <select id="r-w"><option value="">Semua teknisi/korlap</option>${S.workers.map(w => `<option value="${w.id}">${esc(w.nama)}</option>`).join('')}</select></div>
-  <div class="muted" style="margin-bottom:8px">Setoran yang belum dibayar otomatis terbawa ke periode berikutnya lewat "Setoran Sebelumnya". Angka positif = pekerja harus setor ke owner, negatif = owner harus bayar.</div>
+  <div class="muted" style="margin-bottom:8px">Kartu hanya menampilkan orderan yang sudah lunas dan belum disetor. Setelah klik Simpan di kartu teknisi, omset kartu itu kembali 0 dan komisi 5% di kartu korlap dari orderan tersebut juga di-reset (nilainya pindah ke "Setoran Sebelumnya" korlap sampai dibayar). Positif = pekerja harus setor ke owner, negatif = owner harus bayar. Urutan kartu bisa digeser dengan tombol ↑ ↓.</div>
   <div class="cards" id="r-cards"></div><div id="r-people"></div>`;
   $('#r-w').value = f.worker;
   $('#r-from').onchange = e => { f.from = e.target.value; renderRekap(); };
@@ -635,17 +754,23 @@ async function viewRekap() {
     const b = e.target.closest('[data-act]'); if (!b) return;
     const card = b.closest('.pcard'), w = S.workers.find(x => x.id === card.dataset.id); if (!w) return;
     const act = b.dataset.act;
-    if (act === 'pay') {
-      const amt = num($('[data-k=amt]', card).value); if (amt <= 0) throw new Error('Isi nominal pembayaran');
-      const st = personStats(w);
-      const { error } = await sb.from('setoran_payments').insert({ worker_id: w.id, tanggal: payDate(), jumlah: amt, arah: st.akhir >= 0 ? 'setor' : 'bayar' });
+    if (act === 'up' || act === 'down') await moveWorker(w.id, act === 'up' ? -1 : 1);
+    else if (act === 'pay') {
+      const st = personStats(w), amt = num($('[data-k=amt]', card).value);
+      if (!st.open.length && amt <= 0) throw new Error('Tidak ada data untuk disimpan');
+      if (amt <= 0 && st.akhir !== 0) throw new Error('Isi nominal pembayaran');
+      if (amt > Math.abs(st.akhir) && !confirm(`Nominal ${rp(amt)} lebih besar dari total setoran ${rp(Math.abs(st.akhir))}. Tetap lanjut?`)) return;
+      const sisa = st.akhir >= 0 ? st.akhir - amt : st.akhir + amt;
+      if (!confirm(`Simpan pembayaran ${rp(amt)} untuk ${w.nama}?\nOmset periode ini (${st.open.length} orderan) di-reset.\nSisa yang terbawa ke Setoran Sebelumnya: ${rp(sisa)}`)) return;
+      const { error } = await sb.from('setoran_payments').insert({ worker_id: w.id, tanggal: today(), jumlah: amt, arah: st.akhir >= 0 ? 'setor' : 'bayar', order_ids: st.open.map(o => o.id) });
       if (error) throw error;
-      await loadPayments(); renderRekap(); toast('Pembayaran tersimpan');
+      await loadPayments(); renderRekap(); toast('Tersimpan — omset kartu di-reset');
     } else if (act === 'undo') {
       const last = S.payments.filter(p => p.worker_id === w.id).pop(); if (!last) return;
-      if (!confirm(`Batalkan pembayaran terakhir ${rp(last.jumlah)} (${fmtD(last.tanggal)})?`)) return;
+      const n = (last.order_ids || []).length;
+      if (!confirm(`Batalkan pembayaran terakhir ${rp(last.jumlah)} (${fmtD(last.tanggal)})?\n${n} orderan akan muncul kembali di kartu dan saldo kembali seperti sebelum pembayaran itu.`)) return;
       const { error } = await sb.from('setoran_payments').delete().eq('id', last.id); if (error) throw error;
-      await loadPayments(); renderRekap(); toast('Pembayaran dibatalkan');
+      await loadPayments(); renderRekap(); toast('Pembayaran dibatalkan — data omset dikembalikan');
     } else if (act === 'edit') {
       const v = prompt(`Saldo awal ${w.nama} sebelum pakai aplikasi.\nPositif = harus setor ke owner, negatif = owner harus bayar.`, num(w.saldo_awal));
       if (v === null) return;
@@ -662,14 +787,13 @@ async function viewRekap() {
 function renderRekap() {
   const f = F.rekap;
   const stats = S.workers.filter(w => !f.worker || w.id === f.worker).map(personStats)
-    .filter(st => st.w.aktif || st.per.length || st.sebelum || st.akhir || st.pays.length);
-  const inRange = S.orders.filter(o => o.status === 'selesai' && o.tgl_selesai >= f.from && o.tgl_selesai <= f.to && (!f.worker || o.worker_id === f.worker || o.korlap_id === f.worker));
+    .filter(st => st.w.aktif || st.open.length || st.sebelum || st.akhir || st.pays.length);
   const piutang = sumBy(stats.filter(x => x.akhir > 0), x => x.akhir), hutang = -sumBy(stats.filter(x => x.akhir < 0), x => x.akhir);
   $('#r-cards').innerHTML = [
-    ['Orderan selesai', inRange.length], ['Omset', rp(sumBy(inRange, o => num(o.total)))], ['Bagian owner', rp(sumBy(inRange, o => num(o.bagian_owner)))],
+    ['Orderan belum disetor', sumBy(stats, x => x.own.length)], ['Omset', rp(sumBy(stats, x => x.omset))], ['Bagian owner', rp(sumBy(stats, x => x.owner))],
     ['Piutang owner (setoran masuk)', rp(piutang)], ['Hutang owner (harus dibayar)', rp(hutang)]
   ].map(([a, b]) => `<div class="card"><small>${a}</small><b>${b}</b></div>`).join('');
-  const sec = (title, role) => { const l = stats.filter(x => x.w.role === role); return l.length ? `<h3>${title}</h3><div class="pgrid">${l.map(rekapCard).join('')}</div>` : ''; };
+  const sec = (title, role) => { const l = stats.filter(x => x.w.role === role); return l.length ? `<h3>${title}</h3><div class="pgrid">${l.map((x, i) => rekapCard(x, f.worker ? 0 : i, f.worker ? 1 : l.length)).join('')}</div>` : ''; };
   $('#r-people').innerHTML = (sec('Rekap Korlap', 'korlap') + sec('Rekap Teknisi', 'teknisi')) || '<p class="muted">Belum ada teknisi/korlap. Tambahkan di menu Master & Pengaturan.</p>';
 }
 
@@ -681,16 +805,16 @@ async function viewThr() {
   if (error) throw error;
   const rate = num(S.settings.thr_per_hari);
   const list = S.workers.filter(w => w.aktif || num(w.thr_awal) > 0 || days.some(d => d.worker_id === w.id)).map(w => { const n = days.filter(d => d.worker_id === w.id).length; return { w, n, tot: num(w.thr_awal) + n * rate }; });
-  $('#view').innerHTML = `<div class="muted" style="margin-bottom:8px">Setiap tanggal kerja (dari orderan yang diselesaikan) dihitung ${rp(rate)} per orang, satu kali per tanggal. Nominal sebelum pakai aplikasi diisi di kolom "Terkumpul awal".</div>
-  <div class="tw"><table class="rt"><thead><tr><th>Nama</th><th>Peran</th><th>Terkumpul awal (sebelum aplikasi)</th><th class="r">Hari kerja</th><th class="r">Dari hari kerja</th><th class="r">Total THR</th><th></th></tr></thead><tbody>
+  $('#view').innerHTML = `<div class="muted" style="margin-bottom:8px">Setiap tanggal kerja (dari orderan yang diselesaikan) dihitung ${rp(rate)} per orang, satu kali per tanggal, siapa pun customernya. Nominal sebelum pakai aplikasi diisi di kolom "Terkumpul awal".</div>
+  <div class="tw"><table><thead><tr><th>Nama</th><th>Peran</th><th>Terkumpul awal (sebelum aplikasi)</th><th class="r">Hari kerja</th><th class="r">Dari hari kerja</th><th class="r">Total THR</th><th></th></tr></thead><tbody id="thr-main">
   ${list.map(({ w, n, tot }) => `<tr data-id="${w.id}"><td><b>${esc(w.nama)}</b></td><td>${w.role}</td>
     <td class="nw"><input type="number" min="0" style="width:120px" value="${num(w.thr_awal)}" data-k="awal"> <button data-act="awal">Simpan</button></td>
     <td class="r">${n}</td><td class="r">${rp(n * rate)}</td><td class="r"><b>${rp(tot)}</b></td>
     <td class="nw"><button data-act="days">Tanggal</button> <button class="pri" data-act="pay" ${tot > 0 ? '' : 'disabled'}>Bayar THR</button></td></tr>`).join('') || '<tr><td colspan="7" class="muted">Belum ada teknisi/korlap — tambah di menu Master</td></tr>'}
   </tbody></table></div>
-  <h4>Riwayat pembayaran THR</h4><div class="tw"><table class="rt"><thead><tr><th>Tanggal</th><th>Nama</th><th class="r">Hari kerja</th><th class="r">Jumlah</th></tr></thead><tbody>
-  ${pays.map(p => `<tr><td>${fmtD(p.tgl_bayar)}</td><td>${esc(p.nama)}</td><td class="r">${p.hari}</td><td class="r">${rp(p.jumlah)}</td></tr>`).join('') || '<tr><td colspan="4" class="muted">Belum ada pembayaran</td></tr>'}</tbody></table></div>`;
-  $('#view').querySelector('tbody').onclick = run(async e => {
+  <h4>Riwayat pembayaran THR</h4><div class="tw"><table><thead><tr><th>Tanggal</th><th>Nama</th><th class="r">Hari kerja</th><th class="r">Jumlah</th><th></th></tr></thead><tbody id="thr-hist">
+  ${pays.map(p => `<tr data-pid="${p.id}"><td>${fmtD(p.tgl_bayar)}</td><td>${esc(p.nama)}</td><td class="r">${p.hari}</td><td class="r">${rp(p.jumlah)}</td><td class="nw"><button data-act="pedit">✎ Edit</button> <button class="x" data-act="pdel">🗑 Hapus</button></td></tr>`).join('') || '<tr><td colspan="5" class="muted">Belum ada pembayaran</td></tr>'}</tbody></table></div>`;
+  $('#thr-main').onclick = run(async e => {
     const b = e.target.closest('[data-act]'); if (!b) return;
     const tr = b.closest('tr'), id = tr.dataset.id, w = S.workers.find(x => x.id === id);
     if (b.dataset.act === 'awal') {
@@ -706,6 +830,28 @@ async function viewThr() {
       await loadMaster(); await viewThr(); toast('THR dibayar & di-reset');
     }
   });
+  $('#thr-hist').onclick = run(async e => {
+    const b = e.target.closest('[data-act]'); if (!b) return;
+    const p = pays.find(x => x.id === b.closest('tr').dataset.pid); if (!p) return;
+    if (b.dataset.act === 'pedit') thrPayForm(p);
+    else if (b.dataset.act === 'pdel') {
+      if (!confirm(`Hapus riwayat THR ${p.nama} (${fmtD(p.tgl_bayar)}, ${rp(p.jumlah)})?\nHari kerja dan nominal awal yang sudah di-reset tidak dikembalikan.`)) return;
+      const { error } = await sb.from('thr_payments').delete().eq('id', p.id); if (error) throw error;
+      await viewThr(); toast('Riwayat dihapus');
+    }
+  });
+}
+function thrPayForm(p) {
+  openModal(`<h3>Edit riwayat THR — ${esc(p.nama)}</h3><div class="form">
+    <div class="two"><label>Tanggal bayar<input type="date" id="tp-d" value="${p.tgl_bayar || today()}"></label><label>Hari kerja<input type="number" id="tp-h" min="0" value="${num(p.hari)}"></label></div>
+    <label>Jumlah (Rp)<input type="number" id="tp-j" min="0" value="${num(p.jumlah)}"></label>
+    <div class="acts"><button class="pri" id="tp-ok">Simpan</button><button id="tp-no">Batal</button></div></div>`);
+  $('#tp-no').onclick = closeModal;
+  $('#tp-ok').onclick = run(async () => {
+    const { error } = await sb.from('thr_payments').update({ tgl_bayar: $('#tp-d').value, hari: num($('#tp-h').value), jumlah: num($('#tp-j').value) }).eq('id', p.id);
+    if (error) throw error;
+    closeModal(); await viewThr(); toast('Tersimpan');
+  });
 }
 async function thrDays(id) {
   const w = S.workers.find(x => x.id === id);
@@ -720,10 +866,54 @@ async function thrDays(id) {
 }
 
 /* ===== MASTER & PENGATURAN ===== */
+function workerForm(w) {
+  openModal(`<h3>${w ? 'Edit' : 'Tambah'} Teknisi / Korlap</h3><form id="wf" class="form" onsubmit="return false">
+    <label>Nama<input name="nama" required value="${esc(w && w.nama)}"></label>
+    <label>Peran<select name="role"><option value="teknisi">Teknisi</option><option value="korlap">Korlap</option></select></label>
+    <label class="chk" style="flex-direction:row;align-items:center;color:var(--text)"><input type="checkbox" name="aktif" ${!w || w.aktif ? 'checked' : ''}> Aktif</label>
+    <div class="acts"><button type="button" class="pri" id="wf-ok">Simpan</button><button type="button" id="wf-no">Batal</button></div></form>`);
+  const el = $('#wf').elements; el.role.value = w ? w.role : 'teknisi';
+  $('#wf-no').onclick = closeModal;
+  $('#wf-ok').onclick = run(async () => {
+    const row = { nama: el.nama.value.trim(), role: el.role.value, aktif: el.aktif.checked };
+    if (!row.nama) throw new Error('Nama wajib diisi');
+    const { error } = w ? await sb.from('workers').update(row).eq('id', w.id) : await sb.from('workers').insert(row);
+    if (error) throw error;
+    closeModal(); await loadMaster(); await viewMaster(); toast('Tersimpan');
+  });
+}
+function serviceForm(v) {
+  openModal(`<h3>${v ? 'Edit' : 'Tambah'} Jasa</h3><form id="sf" class="form" onsubmit="return false">
+    <label>Nama jasa<input name="nama" required value="${esc(v && v.nama)}"></label>
+    <div class="two"><label>Harga customer (Rp)<input type="number" min="0" name="harga" value="${v ? num(v.harga) : ''}"></label>
+    <label>Bagian pelaksana (Rp) — kosong = ${num(S.settings.pct_teknisi)}% teknisi / ${num(S.settings.pct_korlap)}% korlap<input type="number" min="0" name="modal" value="${v && num(v.modal) > 0 ? num(v.modal) : ''}"></label></div>
+    <label class="chk" style="flex-direction:row;align-items:center;color:var(--text)"><input type="checkbox" name="aktif" ${!v || v.aktif ? 'checked' : ''}> Aktif</label>
+    <div class="acts"><button type="button" class="pri" id="sf-ok">Simpan</button><button type="button" id="sf-no">Batal</button></div></form>`);
+  const el = $('#sf').elements;
+  $('#sf-no').onclick = closeModal;
+  $('#sf-ok').onclick = run(async () => {
+    const row = { nama: el.nama.value.trim(), harga: num(el.harga.value), modal: num(el.modal.value), aktif: el.aktif.checked };
+    if (!row.nama) throw new Error('Nama wajib diisi');
+    const { error } = v ? await sb.from('services').update(row).eq('id', v.id) : await sb.from('services').insert(row);
+    if (error) throw error;
+    closeModal(); await loadMaster(); await viewMaster(); toast('Tersimpan');
+  });
+}
+async function delMaster(table, row, label, extra) {
+  if (!confirm(`Hapus ${label} "${row.nama}"?${extra ? '\n' + extra : ''}`)) return;
+  const { error } = await sb.from(table).delete().eq('id', row.id);
+  if (error) {
+    if (error.code === '23503') throw new Error(`"${row.nama}" sudah dipakai di data orderan sehingga tidak bisa dihapus. Nonaktifkan saja lewat Edit.`);
+    throw error;
+  }
+  await loadMaster(); await viewMaster(); toast('Dihapus');
+}
 async function viewMaster() {
   const s = S.settings;
-  const wrow = w => `<tr data-id="${w ? w.id : ''}"><td><input data-k="nama" value="${esc(w && w.nama)}" placeholder="Nama"></td><td><select data-k="role"><option value="teknisi" ${w && w.role === 'teknisi' ? 'selected' : ''}>teknisi</option><option value="korlap" ${w && w.role === 'korlap' ? 'selected' : ''}>korlap</option></select></td><td><input type="checkbox" data-k="aktif" ${!w || w.aktif ? 'checked' : ''}></td><td><button data-t="workers">${w ? 'Simpan' : '+ Tambah'}</button></td></tr>`;
-  const srow = v => `<tr data-id="${v ? v.id : ''}"><td><input data-k="nama" value="${esc(v && v.nama)}" placeholder="Nama jasa"></td><td><input type="number" min="0" data-k="harga" value="${v ? num(v.harga) : ''}" placeholder="Harga customer" style="width:120px"></td><td><input type="number" min="0" data-k="modal" value="${v ? num(v.modal) : ''}" placeholder="Modal" style="width:110px"></td><td><input type="checkbox" data-k="aktif" ${!v || v.aktif ? 'checked' : ''}></td><td><button data-t="services">${v ? 'Simpan' : '+ Tambah'}</button></td></tr>`;
+  const badge = a => (a ? '<span class="badge selesai">Aktif</span>' : '<span class="badge">Nonaktif</span>');
+  const btns = '<button data-act="edit">✎ Edit</button> <button class="x" data-act="del">🗑 Hapus</button>';
+  const wrow = w => `<tr data-id="${w.id}"><td><b>${esc(w.nama)}</b></td><td>${w.role === 'korlap' ? 'Korlap' : 'Teknisi'}</td><td>${badge(w.aktif)}</td><td class="nw">${btns}</td></tr>`;
+  const srow = v => `<tr data-id="${v.id}"><td><b>${esc(v.nama)}</b></td><td class="r nw">${rp(v.harga)}</td><td class="r nw">${num(v.modal) > 0 ? rp(v.modal) : `<span class="muted">otomatis ${num(s.pct_teknisi)}% / ${num(s.pct_korlap)}%</span>`}</td><td>${badge(v.aktif)}</td><td class="nw">${btns}</td></tr>`;
   $('#view').innerHTML = `
   <h4 style="margin-top:0">Pengaturan</h4>
   <form id="st" class="form card" style="max-width:560px">
@@ -733,13 +923,15 @@ async function viewMaster() {
     <label>Logo di kwitansi (nama file di repo GitHub, mis. logo.png, atau link gambar)<input name="logo_url" value="${esc(s.logo_url)}"></label>
     <label>Teks bawah kwitansi<textarea name="footer_text" rows="2">${esc(s.footer_text)}</textarea></label>
     <label>Info pembayaran setoran (tampil di kartu rekap, mis. Bank BCA 123456 a.n. Nama)<input name="info_bank" value="${esc(s.info_bank)}"></label>
-    <div class="two"><label>Bagian teknisi dari harga jasa (%) — dipakai jika "bagian teknisi" jasa dikosongkan<input type="number" name="pct_teknisi" value="${num(s.pct_teknisi)}"></label><label>Bagian korlap dari harga jasa jika korlap yang kerja (%)<input type="number" name="pct_korlap" value="${num(s.pct_korlap)}"></label></div>
+    <div class="two"><label>Bagian teknisi dari harga jasa (%) — dipakai jika bagian pelaksana jasa dikosongkan<input type="number" name="pct_teknisi" value="${num(s.pct_teknisi)}"></label><label>Bagian korlap dari harga jasa jika korlap yang kerja (%)<input type="number" name="pct_korlap" value="${num(s.pct_korlap)}"></label></div>
     <div class="two"><label>Komisi korlap dari omset (%)<input type="number" step="0.1" name="komisi_korlap" value="${num(s.komisi_korlap)}"></label><label>THR per tanggal kerja (Rp)<input type="number" name="thr_per_hari" value="${num(s.thr_per_hari)}"></label></div>
     <div class="acts"><button class="pri" type="submit">Simpan pengaturan</button></div>
-    <div class="muted">Bagian owner = sisa. Diskon, kelebihan & kekurangan harga ditanggung/dinikmati owner sepenuhnya.</div>
+    <div class="muted">Bagian owner = sisa. Diskon ditanggung owner. Tip 100% untuk pelaksana dan tidak dihitung komisi korlap.</div>
   </form>
-  <h4>Teknisi & Korlap</h4><div class="tw"><table class="rt"><thead><tr><th>Nama</th><th>Peran</th><th>Aktif</th><th></th></tr></thead><tbody id="m-w">${S.workers.map(wrow).join('')}${wrow(null)}</tbody></table></div>
-  <h4>Master Jasa</h4><div class="tw"><table class="rt"><thead><tr><th>Jasa</th><th>Harga customer</th><th>Bagian teknisi (kosong = 45% harga)</th><th>Aktif</th><th></th></tr></thead><tbody id="m-s">${S.services.map(srow).join('')}${srow(null)}</tbody></table></div>
+  <div class="bar" style="margin-top:20px"><h4 style="margin:0;flex:1">Teknisi & Korlap</h4><button class="pri" id="w-add">+ Tambah</button></div>
+  <div class="tw"><table><thead><tr><th>Nama</th><th>Peran</th><th>Status</th><th></th></tr></thead><tbody id="m-w">${S.workers.map(wrow).join('') || '<tr><td colspan="4" class="muted">Belum ada data</td></tr>'}</tbody></table></div>
+  <div class="bar" style="margin-top:20px"><h4 style="margin:0;flex:1">Master Jasa</h4><button class="pri" id="s-add">+ Tambah</button></div>
+  <div class="tw"><table><thead><tr><th>Jasa</th><th class="r">Harga customer</th><th class="r">Bagian pelaksana</th><th>Status</th><th></th></tr></thead><tbody id="m-s">${S.services.map(srow).join('') || '<tr><td colspan="5" class="muted">Belum ada data</td></tr>'}</tbody></table></div>
   <h4>Data wilayah kecamatan</h4><div class="muted" id="m-wil">Memuat daftar provinsi…</div>`;
   $('#st').onsubmit = run(async e => {
     e.preventDefault(); const v = Object.fromEntries(new FormData(e.target));
@@ -747,32 +939,26 @@ async function viewMaster() {
     const { error } = await sb.from('settings').update(row).eq('id', 1); if (error) throw error;
     await loadMaster(); toast('Pengaturan tersimpan');
   });
-  const saveRow = run(async e => {
-    const b = e.target.closest('button[data-t]'); if (!b) return;
-    const tr = b.closest('tr'), row = {};
-    $$('[data-k]', tr).forEach(i => { row[i.dataset.k] = i.type === 'checkbox' ? i.checked : i.type === 'number' ? num(i.value) : i.value.trim(); });
-    if (!row.nama) throw new Error('Nama wajib diisi');
-    const id = tr.dataset.id, t = b.dataset.t;
-    const { error } = id ? await sb.from(t).update(row).eq('id', id) : await sb.from(t).insert(row);
-    if (error) throw error;
-    await loadMaster(); await viewMaster(); toast('Tersimpan');
+  $('#w-add').onclick = () => workerForm();
+  $('#s-add').onclick = () => serviceForm();
+  $('#m-w').onclick = run(async e => {
+    const b = e.target.closest('[data-act]'); if (!b) return;
+    const w = S.workers.find(x => x.id === b.closest('tr').dataset.id); if (!w) return;
+    if (b.dataset.act === 'edit') workerForm(w); else await delMaster('workers', w, 'teknisi/korlap', 'Data THR dan riwayat setoran orang ini ikut terhapus.');
   });
-  $('#m-w').onclick = saveRow; $('#m-s').onclick = saveRow;
+  $('#m-s').onclick = run(async e => {
+    const b = e.target.closest('[data-act]'); if (!b) return;
+    const v = S.services.find(x => x.id === b.closest('tr').dataset.id); if (!v) return;
+    if (b.dataset.act === 'edit') serviceForm(v); else await delMaster('services', v, 'jasa');
+  });
   try {
     const provs = await wj('provinces.json'); const cur = JSON.parse(localStorage.getItem('wil_prov') || '["31","32","36"]');
     $('#m-wil').innerHTML = `<div class="card"><div style="margin-bottom:6px">Pilih provinsi yang masuk daftar kecamatan (makin banyak provinsi, makin lama pemuatan pertama):</div><div style="columns:2;margin-bottom:8px">${provs.map(p => `<label style="display:block"><input type="checkbox" value="${p.id}" ${cur.includes(p.id) ? 'checked' : ''}> ${esc(tc(p.name))}</label>`).join('')}</div><button class="pri" id="w-save">Simpan & muat ulang (${S.wilayah.length} kecamatan tersimpan)</button></div>`;
     $('#w-save').onclick = run(async () => {
       const ids = $$('#m-wil input:checked').map(i => i.value); if (!ids.length) throw new Error('Pilih minimal satu provinsi');
-      localStorage.setItem('wil_prov', JSON.stringify(ids)); await loadWilayah(true); await viewMaster();
+      localStorage.setItem('wil_prov', JSON.stringify(ids)); await ensureWilayah(true); await viewMaster();
     });
   } catch { $('#m-wil').textContent = 'Daftar provinsi gagal dimuat (cek koneksi). Kab/kota & provinsi tetap bisa diisi manual.'; }
 }
 
-function labelTables() {
-  $$('table.rt').forEach(t => {
-    const hs = $$('thead th', t).map(h => h.textContent.trim());
-    $$('tbody tr', t).forEach(tr => $$('td', tr).forEach((td, i) => { if (!td.dataset.label && hs[i]) td.dataset.label = hs[i]; }));
-  });
-}
-new MutationObserver(labelTables).observe(document.body, { childList: true, subtree: true });
 init().catch(e => { console.error(e); toast(e.message || String(e), true); });

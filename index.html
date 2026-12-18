@@ -85,23 +85,28 @@ table input,table select{min-width:110px}
 .badge.cancel{background:var(--no-l);color:var(--no)}
 .late{background:var(--no-l);color:var(--no);font-size:12px;font-weight:600;border-radius:99px;padding:1px 8px;margin-left:4px}
 
-/* ---------- order cards ---------- */
-.olist{display:flex;flex-direction:column;gap:10px}
-.ocard{background:var(--card);border:1px solid var(--line);border-left:4px solid #cfd4dc;border-radius:var(--r);padding:12px 14px;box-shadow:var(--sh);display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:6px 12px;align-items:start}
-.ocard.baru{border-left-color:#f59e0b}
-.ocard.selesai{border-left-color:#16a34a}
-.ocard.cancel{border-left-color:#ef4444;background:#fcfcfd}
-.ocard.cancel .omain,.ocard.cancel .ometa{opacity:.6}
-.ocard .osel{padding-top:3px}
-.ocard .otop{display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px}
-.ocard .otop b{font-size:16px}
-.ocard .oline{font-size:14px;color:#344054;margin-top:2px}
-.ocard .oaddr{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;word-break:break-word}
-.ocard .ometa{text-align:right;font-size:14px}
-.ocard .ometa b{display:block;font-size:16px}
-.ocard .oacts{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:6px;border-top:1px solid var(--line);padding-top:10px;margin-top:4px}
-.ocard .oacts button{min-height:38px;padding:6px 12px;font-size:14px}
-.empty{text-align:center;color:var(--muted);padding:34px 10px;background:var(--card);border:1px dashed #cfd4dc;border-radius:var(--r)}
+/* ---------- tabel orderan ---------- */
+.tw>table{min-width:600px}
+.otbl{min-width:860px}
+.otbl tr.cancel td{opacity:.6}
+.otbl tr.cancel td.tact{opacity:1}
+.otbl .oaddr{max-width:260px;word-break:break-word}
+.otbl th:first-child,.otbl td:first-child{width:34px;padding-right:0}
+.otbl td.tact{min-width:215px}
+.otbl td:nth-child(3){min-width:120px}
+.otbl td:nth-child(4){min-width:160px}
+.otbl td:nth-child(5){min-width:90px}
+.tact button{min-height:32px;padding:3px 9px;font-size:13px;margin:0 4px 4px 0}
+.pcard .tw>table,.box .tw>table{min-width:0}
+.hint.amber{background:var(--warn-l);color:var(--warn)}
+.hint button{min-height:32px;padding:2px 10px;margin:2px 4px 2px 0;background:#fff}
+.form .field{display:flex;flex-direction:column;gap:4px}
+.flabel{font-size:13px;color:var(--muted);font-weight:500}
+.ac{position:relative}
+.ac-list{position:absolute;left:0;right:0;top:100%;z-index:40;margin-top:3px;background:#fff;border:1px solid #cfd4dc;border-radius:10px;box-shadow:0 10px 25px rgba(0,0,0,.15);max-height:260px;overflow-y:auto}
+.ac-item{padding:9px 12px;cursor:pointer;display:flex;flex-direction:column;border-bottom:1px solid var(--line)}
+.ac-item:last-child{border-bottom:0}
+.ac-item:hover,.ac-item:active{background:var(--pri-l)}
 
 /* ---------- modal & forms ---------- */
 .modal{position:fixed;top:0;left:0;right:0;bottom:0;background:rgba(15,23,42,.55);display:flex;padding:16px;overflow-y:auto;-webkit-overflow-scrolling:touch;z-index:30}
@@ -133,6 +138,9 @@ table input,table select{min-width:110px}
 .pgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(320px,1fr));gap:14px;margin-bottom:16px}
 .pcard{background:#fff;border:1px solid var(--line);border-radius:16px;padding:18px;box-shadow:var(--sh)}
 .pcard .pc-name{font-size:20px;font-weight:700}
+.pcard .pc-head{display:flex;justify-content:space-between;gap:8px;align-items:flex-start;margin-bottom:8px}
+.pcard .mv{display:flex;gap:4px}
+.pcard .mv button{min-height:34px;min-width:34px;padding:2px 9px}
 .pcard .pc-row{display:flex;justify-content:space-between;gap:8px;padding:4px 0;align-items:baseline}
 .pcard .pc-kom{background:var(--pri-l);border:1px solid #cddcfb;border-radius:9px;padding:8px 10px;color:#1c3d8f;margin:6px 0}
 .pcard .pc-tot{font-size:17px;border-top:1px solid var(--line);border-bottom:1px solid var(--line);padding:10px 0;margin-top:6px;align-items:center}
@@ -167,24 +175,8 @@ table input,table select{min-width:110px}
   .toolbar .dates{width:100%}
   .toolbar .dates label{flex:1}
   .toolbar .dates input{width:100%}
-  .ocard{grid-template-columns:auto minmax(0,1fr)}
-  .ocard .ometa{grid-column:2;text-align:left;display:flex;gap:10px;align-items:baseline;flex-wrap:wrap}
-  .ocard .ometa b{display:inline}
-  .ocard .oacts button{flex:1 1 calc(50% - 6px)}
-  .ocard .oacts button.pri{flex-basis:100%}
   .pgrid{grid-template-columns:1fr}
   .cards{grid-template-columns:repeat(2,minmax(0,1fr))}
-  /* tabel -> kartu */
-  table.rt thead{display:none}
-  table.rt,table.rt tbody,table.rt tr,table.rt td{display:block;width:100%}
-  table.rt tr{padding:10px 12px;border-bottom:8px solid var(--bg)}
-  table.rt td{border:0;padding:4px 0;display:flex;justify-content:space-between;gap:12px;align-items:center;text-align:right}
-  table.rt td::before{content:attr(data-label);color:var(--muted);font-size:12px;text-align:left;flex:none;max-width:45%}
-  table.rt td[colspan]::before{content:none}
-  table.rt input,table.rt select{min-width:0;width:60%}
-  table.rt td input[type=checkbox]{width:18px}
-  .tw:has(table.rt){overflow:visible;background:transparent;border:0;box-shadow:none}
-  table.rt tr{background:#fff;border:1px solid var(--line);border-radius:var(--r);margin-bottom:10px;box-shadow:var(--sh)}
 }
 @media(max-width:560px){
   .two{grid-template-columns:1fr}

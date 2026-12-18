@@ -53,11 +53,12 @@ async function fetchAll(q) {
 /* ===== State ===== */
 const cfg = window.APP_CONFIG || {};
 let sb;
-const S = { settings: {}, workers: [], services: [], orders: [], customers: [], wilayah: [], payments: [] };
+const S = { settings: {}, workers: [], services: [], orders: [], customers: [], wilayah: [], payments: [], expenses: [] };
 const F = {
   orders: { from: '', to: '', status: '', q: '' },
   rekap: { from: monthStart(), to: today(), lunas: false, worker: '' },
-  cust: { q: '' }
+  cust: { q: '', from: '', to: '' },
+  lap: { from: monthStart(), to: today() }
 };
 let TAB = 'orders';
 const SEL = new Set();
@@ -70,7 +71,7 @@ const wname = id => (S.workers.find(w => w.id === id) || {}).nama || '';
    bagian pelaksana = nominal "bagian pelaksana" jasa; jika kosong: 45% (teknisi) / 50% (korlap) x harga standar
                       + tip (100% untuk pelaksana)
    komisi korlap    = 5% x dasar tagihan (tip TIDAK dihitung), hanya jika dikerjakan teknisi
-   bagian owner     = total tagihan - bagian pelaksana - komisi   (diskon ditanggung owner) */
+   bagian Kurasin   = total tagihan - bagian pelaksana - komisi   (diskon ditanggung Kurasin) */
 function hitung(items, diskon, tip, role, adaKorlap) {
   const s = S.settings; let std = 0, share = 0;
   const pct = (role === 'korlap' ? num(s.pct_korlap) : num(s.pct_teknisi)) / 100;
@@ -129,11 +130,11 @@ async function reloadOrders() {
   if (TAB === 'orders') renderOrderList(); else if (TAB === 'rekap') renderRekap();
 }
 
-const TABS = [['orders', 'Orderan'], ['customers', 'Customer'], ['rekap', 'Rekap Setoran'], ['thr', 'THR'], ['master', 'Master & Pengaturan']];
+const TABS = [['orders', 'Orderan'], ['customers', 'Customer'], ['rekap', 'Rekap Setoran'], ['laporan', 'Laporan'], ['thr', 'THR'], ['master', 'Master & Pengaturan']];
 async function go(t) {
   TAB = t;
   $$('#tabs button').forEach(b => b.classList.toggle('on', b.dataset.t === t));
-  await ({ orders: viewOrders, customers: viewCustomers, rekap: viewRekap, thr: viewThr, master: viewMaster }[t])();
+  await ({ orders: viewOrders, customers: viewCustomers, rekap: viewRekap, laporan: viewLaporan, thr: viewThr, master: viewMaster }[t])();
 }
 
 /* ===== Wilayah (kecamatan -> kab/kota -> provinsi) ===== */
@@ -327,7 +328,7 @@ function orderForm(o) {
     $('#cust-hint').innerHTML = c ? `Customer lama: <b>${esc(c.nama)}</b> · ${c.jumlah_order}× order · total ${rp(c.total_value)} · terakhir ${rp(c.last_value)}. Orderan ini dihitung sebagai <b>repeat order</b>.` : '';
     const cx = isNew && ok ? S.orders.filter(x => x.status === 'cancel' && x.wa === w).slice(0, 3) : [];
     $('#cancel-hint').innerHTML = cx.length ? `Ada orderan <b>cancel</b> dari nomor ini. Aktifkan kembali dengan tanggal di atas: ${cx.map(x => `<button type="button" data-react="${x.id}">${fmtD(x.tgl_order)}${x.kecamatan ? ' · ' + esc(x.kecamatan) : ''}</button>`).join(' ')}` : '';
-    if (c && isNew) for (const k of ['nama', 'alamat', 'kecamatan', 'kota', 'provinsi']) if (!f[k].value && c[k]) f[k].value = c[k];
+    if (c && isNew) for (const k of ['nama', 'alamat', 'kecamatan', 'kota', 'provinsi', 'note']) if (!f[k].value && c[k]) f[k].value = c[k];
   };
   f.wa.addEventListener('input', hint); f.wa.addEventListener('blur', hint);
   $('#cancel-hint').onclick = run(async e => {
@@ -388,7 +389,7 @@ async function cleanThrDay(workerId, tanggal, exceptId) {
   if (!still) await sb.from('thr_days').delete().eq('worker_id', workerId).eq('tanggal', tanggal);
 }
 async function deleteOrder(o) {
-  if (!confirm(`Hapus orderan ${o.nama} (${fmtD(o.tgl_order)})?`)) return;
+  if (!confirm(`Hapus orderan ${o.nama} (${fmtD(o.tgl_order)})?\nSemua data terkait ikut dihapus/disesuaikan: customer, rekap setoran, komisi korlap, dan THR.`)) return;
   if (isSettled(o) && !confirm('Orderan ini sudah termasuk setoran yang dibayar. Menghapusnya akan mengubah saldo. Tetap hapus?')) return;
   const { error } = await sb.from('orders').delete().eq('id', o.id); if (error) throw error;
   if (o.counted_value != null) {
@@ -404,7 +405,7 @@ async function deleteOrder(o) {
         const row = { ...c, jumlah_order: n, total_value: Math.max(0, num(c.total_value) - num(o.counted_value)), updated_at: new Date().toISOString() };
         if (rest.length) {
           const l = rest[0];
-          Object.assign(row, { nama: l.nama, alamat: l.alamat, kecamatan: l.kecamatan, kota: l.kota, provinsi: l.provinsi, last_value: num(l.counted_value), last_order_date: l.tgl_order });
+          Object.assign(row, { nama: l.nama, alamat: l.alamat, kecamatan: l.kecamatan, kota: l.kota, provinsi: l.provinsi, note: l.note, last_value: num(l.counted_value), last_order_date: l.tgl_order });
         }
         const r = await sb.from('customers').upsert(row, { onConflict: 'wa' }); if (r.error) throw r.error;
         Object.assign(c, row);
@@ -412,7 +413,10 @@ async function deleteOrder(o) {
     }
   }
   if (o.status === 'selesai') await cleanThrDay(o.worker_id, o.tgl_selesai, o.id);
-  await reloadOrders(); toast('Dihapus');
+  const hit = S.payments.filter(p => (p.order_ids || []).includes(o.id));
+  for (const p of hit) { const r = await sb.from('setoran_payments').update({ order_ids: p.order_ids.filter(x => x !== o.id) }).eq('id', p.id); if (r.error) throw r.error; }
+  if (hit.length) await loadPayments();
+  await reloadOrders(); toast('Orderan dan data terkait dihapus');
 }
 
 /* -- Selesaikan / input jasa & teknisi -- */
@@ -454,7 +458,7 @@ function finishForm(o) {
     const r = readFinish();
     $('#korlap-wrap').style.display = r.role === 'korlap' ? 'none' : '';
     const c = r.c;
-    $('#calc').innerHTML = `<div><span>Total tagihan customer</span><b>${rp(c.total)}</b></div><div><span>Bagian pelaksana${c.tip ? ' (termasuk tip)' : ''}</span><b>${rp(c.bagian)}</b></div><div><span>Komisi korlap</span><b>${rp(c.komisi)}</b></div><div><span>Bagian owner</span><b>${rp(c.owner)}</b></div>`;
+    $('#calc').innerHTML = `<div><span>Total tagihan customer</span><b>${rp(c.total)}</b></div><div><span>Bagian pelaksana${c.tip ? ' (termasuk tip)' : ''}</span><b>${rp(c.bagian)}</b></div><div><span>Komisi korlap</span><b>${rp(c.komisi)}</b></div><div><span>Bagian Kurasin</span><b>${rp(c.owner)}</b></div>`;
   };
   $('#ff').addEventListener('input', e => {
     if (e.target.classList.contains('i-nama')) {
@@ -505,13 +509,14 @@ async function saveFinish(o, thenReceipt) {
 }
 async function syncCustomer(o, total) {
   const od = o.tgl_order; const c = S.customers.find(x => x.wa === o.wa);
-  const info = { nama: o.nama, alamat: o.alamat, kecamatan: o.kecamatan, kota: o.kota, provinsi: o.provinsi };
+  const info = { nama: o.nama, alamat: o.alamat, kecamatan: o.kecamatan, kota: o.kota, provinsi: o.provinsi, note: o.note };
   let row;
   if (!c) {
     row = { wa: o.wa, ...info, jumlah_order: 1, total_value: total, last_value: total, first_order_date: od, last_order_date: od };
   } else {
-    row = { ...c, ...info };
+    row = { ...c };
     const newer = !c.last_order_date || od >= c.last_order_date;
+    if (newer) Object.assign(row, info);   // nama, alamat, wilayah, note = data order terbaru
     if (o.counted_value == null) {
       row.jumlah_order = num(c.jumlah_order) + 1; row.total_value = num(c.total_value) + total;
       if (!c.first_order_date || od < c.first_order_date) row.first_order_date = od;
@@ -534,17 +539,15 @@ const isLunas = o => o.cust_lunas !== false;
 const payLabel = o => (!isLunas(o) ? '' : o.diterima_oleh === 'owner' ? 'TRANSFER' : 'CASH');
 const catatanKw = o => [wname(o.worker_id), payLabel(o)].filter(Boolean).join(' - ').toUpperCase();
 const totalQty = o => (o.items || []).reduce((s, i) => s + num(i.qty), 0);
-function receiptText(o) {
-  const s = S.settings, L = '--------------------------------';
-  const items = (o.items || []).map(i => `${i.nama}\n${i.qty} Unit @ ${rp(i.harga)} = ${rp(i.harga * i.qty)}`).join('\n');
-  let t = `*${s.nama_usaha || ''}*\n${s.alamat_usaha || ''}\n${s.no_wa_usaha || ''}\n\nTanggal: ${fmtD(o.tgl_selesai || o.tgl_order)}\nNo: ${invNo(o)}\n${L}\n${o.nama}\n${wilayahLine(o)}\n${L}\n${items}\n${L}`;
-  if (num(o.diskon) > 0) t += `\nDiskon: -${rp(o.diskon)}`;
-  if (num(o.tip) > 0) t += `\nTip: +${rp(o.tip)}`;
-  if (num(o.penyesuaian)) t += `\n${o.penyesuaian_ket || 'Penyesuaian'}: ${o.penyesuaian > 0 ? '+' : '-'}${rp(Math.abs(o.penyesuaian))}`;
-  t += `\nTotal Qty: ${totalQty(o)}\n*TOTAL: ${rp(o.total)}*`;
-  t += isLunas(o) ? `\nBAYAR: ${rp(o.total)}\nKEMBALI: Rp0\n*LUNAS*` : `\nBAYAR: Rp0\nKURANG: ${rp(o.total)}`;
-  t += `\n\nCatatan: ${catatanKw(o)}\n\n${s.footer_text || 'Terima kasih sudah order'}`;
-  return t;
+const kwName = o => `kwitansi-${invNo(o)}-${String(o.nama || '').replace(/[^A-Za-z0-9]+/g, '-').replace(/^-|-$/g, '')}`;
+async function receiptCanvas() {
+  if (typeof html2canvas === 'undefined') throw new Error('Library gambar belum termuat, cek koneksi internet lalu muat ulang halaman');
+  return html2canvas($('#receipt'), { backgroundColor: '#ffffff', scale: 2, useCORS: true });
+}
+/* Android: langsung buka WhatsApp Business ke chat customer. HP/komputer lain: wa.me (mengikuti WhatsApp terpasang) */
+function waBizLink(n) {
+  if (/android/i.test(navigator.userAgent)) return `intent://send/${n}#Intent;scheme=smsto;package=com.whatsapp.w4b;action=android.intent.action.SENDTO;end`;
+  return `https://wa.me/${n}`;
 }
 function showReceipt(id) {
   const o = S.orders.find(x => x.id === id); if (!o) return;
@@ -566,38 +569,77 @@ function showReceipt(id) {
     ${catatanKw(o) ? `<div class="st-note"><small>CATATAN</small> ${esc(catatanKw(o))}</div>` : ''}
     <div class="st-foot">${esc(s.footer_text || 'Terima kasih sudah order').replace(/\n/g, '<br>')}</div>
     ${lunas ? '<div class="st-stamp">LUNAS</div>' : ''}</div>
-    <div class="acts noprint"><button class="pri" id="kw-wa">Kirim via WhatsApp</button><button id="kw-copy">Salin teks</button><button id="kw-print">Cetak / PDF</button><button id="kw-close">Tutup</button></div>`);
-  $('#kw-wa').onclick = () => window.open(`https://wa.me/${o.wa}?text=${encodeURIComponent(receiptText(o))}`, '_blank');
-  $('#kw-copy').onclick = run(async () => { await copyText(receiptText(o)); toast('Teks kwitansi disalin'); });
-  $('#kw-print').onclick = () => window.print();
+    <div class="acts noprint"><button class="pri" id="kw-img">🖼 Simpan Gambar</button><button id="kw-pdf">📄 Simpan PDF</button><button id="kw-wa">💬 Buka WA Business customer</button><button id="kw-close">Tutup</button></div>
+    <div class="muted noprint" style="margin-top:8px">Langkah: simpan gambar → buka WA customer → lampirkan gambar → kirim. Di Android tombol WA langsung membuka WhatsApp Business; di iPhone atau komputer mengikuti WhatsApp yang terpasang.</div>`);
+  $('#kw-img').onclick = run(async () => {
+    const cv = await receiptCanvas();
+    cv.toBlob(bl => { const a = document.createElement('a'); a.href = URL.createObjectURL(bl); a.download = kwName(o) + '.png'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 4000); }, 'image/png');
+    toast('Gambar kwitansi disimpan');
+  });
+  $('#kw-pdf').onclick = run(async () => {
+    const cv = await receiptCanvas();
+    if (!window.jspdf) throw new Error('Library PDF belum termuat, cek koneksi internet lalu muat ulang halaman');
+    const wmm = 80, hmm = wmm * cv.height / cv.width;
+    const pdf = new window.jspdf.jsPDF({ unit: 'mm', format: [wmm, hmm] });
+    pdf.addImage(cv.toDataURL('image/png'), 'PNG', 0, 0, wmm, hmm);
+    pdf.save(kwName(o) + '.pdf');
+    toast('PDF kwitansi disimpan');
+  });
+  $('#kw-wa').onclick = () => { const l = waBizLink(o.wa); if (l.startsWith('intent:')) location.href = l; else window.open(l, '_blank'); };
   $('#kw-close').onclick = closeModal;
 }
 
 /* ===== CUSTOMER ===== */
 async function viewCustomers() {
   const f = F.cust;
-  $('#view').innerHTML = `<div class="bar"><input id="c-q" placeholder="Cari nama / WA / kecamatan" value="${esc(f.q)}"><button class="pri" id="c-up">⬆ Upload data customer</button><button id="c-exp">⬇ Unduh CSV</button><span id="c-info" class="muted"></span></div>
-  <div class="tw"><table><thead><tr><th>Nama</th><th>WA</th><th>Kecamatan / Kota</th><th class="r">Order</th><th class="r">Repeat</th><th class="r">Total value</th><th class="r">Value terakhir</th><th>Order terakhir</th></tr></thead><tbody id="c-body"></tbody></table></div>`;
+  $('#view').innerHTML = `<div class="toolbar">
+    <input type="search" id="c-q" placeholder="Cari nama / WA / kecamatan" value="${esc(f.q)}">
+    <div class="dates"><label>Order terakhir dari<input type="date" id="c-from" value="${f.from}"></label><label>Sampai<input type="date" id="c-to" value="${f.to}"></label></div>
+  </div>
+  <div class="bar">
+    <button id="c-copy">📋 Salin untuk spreadsheet</button>
+    <label class="chk"><input type="checkbox" id="c-hdr" checked> dengan header</label>
+    <button class="pri" id="c-up">⬆ Upload data customer</button><button id="c-exp">⬇ Unduh CSV</button>
+    <span id="c-info" class="muted"></span>
+  </div>
+  <div class="tw"><table><thead><tr><th>Nama</th><th>WA</th><th>Alamat</th><th>Kecamatan / Kota</th><th class="r">Order</th><th class="r">Repeat</th><th class="r">Total value</th><th class="r">Value terakhir</th><th>Order terakhir</th><th>Note</th></tr></thead><tbody id="c-body"></tbody></table></div>`;
   $('#c-q').oninput = e => { f.q = e.target.value; renderCust(); };
+  $('#c-from').onchange = e => { f.from = e.target.value; renderCust(); };
+  $('#c-to').onchange = e => { f.to = e.target.value; renderCust(); };
   $('#c-up').onclick = uploadCust;
+  $('#c-copy').onclick = run(async () => {
+    const l = filteredCust(); if (!l.length) throw new Error('Tidak ada customer untuk disalin');
+    const cl = v => String(v ?? '').replace(/[\t\r\n]+/g, ' ').trim();
+    const rows = l.map(c => [c.nama, c.wa, c.alamat, c.kecamatan, c.kota, c.provinsi, c.note, num(c.jumlah_order), Math.max(0, num(c.jumlah_order) - 1), num(c.total_value), num(c.last_value), fmtD(c.last_order_date)].map(cl).join('\t'));
+    if ($('#c-hdr').checked) rows.unshift(['Nama', 'No WA', 'Alamat', 'Kecamatan', 'Kab/Kota', 'Provinsi', 'Note', 'Order', 'Repeat', 'Total Value', 'Value Terakhir', 'Order Terakhir'].join('\t'));
+    await copyText(rows.join('\n'));
+    toast(`${l.length} customer disalin — tinggal paste di spreadsheet`);
+  });
   $('#c-exp').onclick = () => {
-    const h = ['wa', 'nama', 'alamat', 'kecamatan', 'kota', 'provinsi', 'jumlah_order', 'total_value', 'last_value', 'last_order_date'];
+    const h = ['wa', 'nama', 'alamat', 'kecamatan', 'kota', 'provinsi', 'note', 'jumlah_order', 'total_value', 'last_value', 'last_order_date'];
     const q = v => `"${String(v ?? '').replace(/"/g, '""')}"`;
-    const csv = [h.join(','), ...S.customers.map(c => h.map(k => q(c[k])).join(','))].join('\n');
+    const csv = [h.join(','), ...filteredCust().map(c => h.map(k => q(c[k])).join(','))].join('\n');
     const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob(['\ufeff' + csv], { type: 'text/csv' })); a.download = 'customer.csv'; a.click();
   };
   renderCust();
 }
-function renderCust() {
-  const q = F.cust.q.toLowerCase();
-  const l = S.customers.filter(c => !q || [c.nama, c.wa, dispWA(c.wa), c.kecamatan, c.kota].join(' ').toLowerCase().includes(q))
+function filteredCust() {
+  const f = F.cust, q = f.q.toLowerCase();
+  return S.customers.filter(c => (!q || [c.nama, c.wa, dispWA(c.wa), c.kecamatan, c.kota].join(' ').toLowerCase().includes(q)) &&
+    (!f.from || (c.last_order_date && c.last_order_date >= f.from)) && (!f.to || (c.last_order_date && c.last_order_date <= f.to)))
     .sort((a, b) => String(b.last_order_date || '').localeCompare(String(a.last_order_date || '')));
+}
+function renderCust() {
+  const l = filteredCust();
   $('#c-info').textContent = `${l.length} customer · total value ${rp(l.reduce((s, c) => s + num(c.total_value), 0))}`;
-  $('#c-body').innerHTML = l.slice(0, 500).map(c => `<tr><td><b>${esc(c.nama)}</b></td><td>${esc(dispWA(c.wa))}</td><td>${esc(c.kecamatan)}${c.kota ? '<br><span class="muted">' + esc(c.kota) + '</span>' : ''}</td><td class="r">${num(c.jumlah_order)}</td><td class="r">${Math.max(0, num(c.jumlah_order) - 1)}</td><td class="r">${rp(c.total_value)}</td><td class="r">${rp(c.last_value)}</td><td>${fmtD(c.last_order_date)}</td></tr>`).join('') || '<tr><td colspan="8" class="muted">Belum ada data customer</td></tr>';
+  $('#c-body').innerHTML = l.slice(0, 500).map(c => {
+    const addr = /^https?:\/\//i.test((c.alamat || '').trim()) ? `<a href="${esc(c.alamat.trim())}" target="_blank" rel="noopener">📍 Maps</a>` : esc(c.alamat);
+    return `<tr><td><b>${esc(c.nama)}</b></td><td>${esc(dispWA(c.wa))}</td><td class="oaddr">${addr}</td><td>${esc(c.kecamatan)}${c.kota ? '<br><span class="muted">' + esc(c.kota) + '</span>' : ''}</td><td class="r">${num(c.jumlah_order)}</td><td class="r">${Math.max(0, num(c.jumlah_order) - 1)}</td><td class="r">${rp(c.total_value)}</td><td class="r">${rp(c.last_value)}</td><td class="nw">${fmtD(c.last_order_date)}</td><td class="muted">${esc(c.note)}</td></tr>`;
+  }).join('') || '<tr><td colspan="10" class="muted">Belum ada data customer</td></tr>';
 }
 const COLS = {
   wa: ['wa', 'nowa', 'nohp', 'hp', 'whatsapp', 'telepon', 'phone'], nama: ['nama', 'name', 'customer'], alamat: ['alamat', 'address'],
-  kecamatan: ['kecamatan'], kota: ['kota', 'kabkota', 'kabupaten', 'kotakabupaten', 'kabupatenkota'], provinsi: ['provinsi', 'province'],
+  kecamatan: ['kecamatan'], note: ['note', 'catatan', 'keterangan'], kota: ['kota', 'kabkota', 'kabupaten', 'kotakabupaten', 'kabupatenkota'], provinsi: ['provinsi', 'province'],
   jumlah_order: ['jumlahorder', 'order', 'totalorder', 'jumlah'], total_value: ['totalvalue', 'total', 'value', 'omset', 'totalomset'],
   last_value: ['lastvalue', 'valueterakhir', 'terakhir', 'nilaiterakhir'], last_order_date: ['lastorderdate', 'tanggalterakhir', 'tglterakhir', 'orderterakhir', 'terakhirorder']
 };
@@ -613,14 +655,14 @@ function pDate(v) {
 }
 function uploadCust() {
   openModal(`<h3 style="margin-top:0">Upload data customer</h3>
-  <p class="muted">File CSV atau Excel (.xlsx). Kolom yang dikenali: <b>wa, nama, alamat, kecamatan, kota, provinsi, jumlah_order, total_value, last_value, last_order_date</b>. Baris dengan WA yang sama dengan data yang sudah ada akan <b>menimpa</b> data lama.</p>
+  <p class="muted">File CSV atau Excel (.xlsx). Kolom yang dikenali: <b>wa, nama, alamat, kecamatan, kota, provinsi, note, jumlah_order, total_value, last_value, last_order_date</b>. Baris dengan WA yang sama dengan data yang sudah ada akan <b>menimpa</b> data lama.</p>
   <div class="bar"><button id="u-tpl">Unduh template CSV</button></div>
   <input type="file" id="u-file" accept=".csv,.xlsx,.xls"><div id="u-info" class="hint" style="margin:10px 0"></div>
   <div class="acts"><button class="pri" id="u-go" disabled>Import</button><button id="u-cancel">Tutup</button></div>`);
   let rows = [];
   $('#u-cancel').onclick = closeModal;
   $('#u-tpl').onclick = () => {
-    const csv = 'wa,nama,alamat,kecamatan,kota,provinsi,jumlah_order,total_value,last_value,last_order_date\n081234567890,Budi,Jl. Contoh No 1,Bojongsari,Kota Depok,Jawa Barat,3,750000,250000,2026-11-20\n';
+    const csv = 'wa,nama,alamat,kecamatan,kota,provinsi,note,jumlah_order,total_value,last_value,last_order_date\n081234567890,Budi,Jl. Contoh No 1,Bojongsari,Kota Depok,Jawa Barat,Toren di atap,3,750000,250000,2026-11-20\n';
     const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv' })); a.download = 'template-customer.csv'; a.click();
   };
   $('#u-file').onchange = run(async e => {
@@ -636,7 +678,7 @@ function uploadCust() {
       const g = k => (map[k] ? r[map[k]] : '');
       const total = toNum(g('total_value')); let jml = toNum(g('jumlah_order')); if (!jml && total) jml = 1;
       byWa.set(wa, {
-        wa, nama: String(g('nama')).trim(), alamat: String(g('alamat')).trim(), kecamatan: String(g('kecamatan')).trim(), kota: String(g('kota')).trim(), provinsi: String(g('provinsi')).trim(),
+        wa, nama: String(g('nama')).trim(), alamat: String(g('alamat')).trim(), kecamatan: String(g('kecamatan')).trim(), kota: String(g('kota')).trim(), provinsi: String(g('provinsi')).trim(), note: String(g('note')).trim(),
         jumlah_order: jml, total_value: total, last_value: toNum(g('last_value')), last_order_date: pDate(g('last_order_date')), updated_at: new Date().toISOString()
       });
     }
@@ -699,12 +741,11 @@ function personStats(w) {
 function rekapCard(st, idx, len) {
   const w = st.w, s = S.settings, pct = w.role === 'korlap' ? num(s.pct_korlap) : num(s.pct_teknisi);
   const cls = v => (v > 0 ? 'pos' : v < 0 ? 'neg' : '');
-  const lbl = st.akhir > 0 ? 'harus disetor ke owner' : st.akhir < 0 ? 'owner harus bayar ke ' + w.nama : 'lunas';
+  const lbl = st.akhir > 0 ? 'harus disetor ke Kurasin' : st.akhir < 0 ? 'Kurasin harus bayar ke ' + w.nama : 'lunas';
   const detail = st.per.map(o => {
     const peran = o.worker_id === w.id ? 'Pelaksana' : 'Korlap (komisi)';
     return `<tr><td>${fmtD(o.tgl_selesai)}</td><td>${esc(o.nama)}</td><td>${peran}</td><td class="r">${rp(o.total)}</td><td class="r">${rp(orderNet(o, w.id))}</td></tr>`;
   }).join('') || '<tr><td colspan="5" class="muted">Tidak ada orderan di periode ini</td></tr>';
-  const lastTxt = st.last ? `Pembayaran terakhir: ${fmtD(st.last.tanggal)} · ${rp(st.last.jumlah)} (${st.last.arah === 'setor' ? 'disetor ke owner' : 'dibayar owner'})` : '';
   return `<div class="pcard" data-id="${w.id}">
     <div class="pc-head"><div><div class="pc-name">${esc(w.nama)}</div><div class="muted">${w.role === 'korlap' ? 'Korlap' : 'Teknisi'}</div></div>
       <div class="mv noimg"><button data-act="up" title="Geser ke depan" ${idx > 0 ? '' : 'disabled'}>↑</button><button data-act="down" title="Geser ke belakang" ${idx < len - 1 ? '' : 'disabled'}>↓</button></div></div>
@@ -718,11 +759,11 @@ function rekapCard(st, idx, len) {
     <div class="pc-row" style="border-top:1px solid var(--line);margin-top:6px"><span>Setoran Periode Ini</span><b class="${cls(st.periode)}">${rp(st.periode)}</b></div>
     <div class="pc-row"><span class="muted">Setoran Sebelumnya</span><span class="${cls(st.sebelum)}">${rp(st.sebelum)}</span></div>
     <div class="pc-row pc-tot"><span style="white-space:nowrap">Total Setoran Akhir<br><small class="muted" style="background:none;padding:0">${lbl}</small></span><span><b class="${cls(st.akhir)}">${rp(st.akhir)}</b> <button class="noimg" data-act="edit" title="Atur saldo awal" style="padding:2px 8px;font-size:12px;background:#fff6d6">✏ Edit</button></span></div>
-    <div class="noimg"><div class="muted" style="margin:10px 0 4px">Setoran sudah dibayar (${st.akhir >= 0 ? 'pekerja → owner' : 'owner → pekerja'}):</div>
+    <div class="noimg"><div class="muted" style="margin:10px 0 4px">Setoran sudah dibayar (${st.akhir >= 0 ? 'pekerja → Kurasin' : 'Kurasin → pekerja'}):</div>
     <div class="pc-pay"><input type="number" min="0" placeholder="0" data-k="amt"><button class="pri" data-act="pay">Simpan</button></div>
     <div class="muted" style="margin-top:4px">Simpan = omset${w.role === 'korlap' ? ' dan komisi 5%' : ''} periode ini di-reset, sisa hutang/piutang pindah ke "Setoran Sebelumnya".</div>
     <button class="x" data-act="undo" style="width:100%;margin-top:8px" ${st.last ? '' : 'disabled'}>↩ Batal pembayaran terakhir</button>
-    ${lastTxt ? `<div class="muted" style="margin-top:4px">${lastTxt}</div>` : ''}</div>
+    </div>
     ${s.info_bank ? `<div class="muted" style="text-align:center;margin:10px 0 0;border-top:1px solid var(--line);padding-top:8px">${esc(s.info_bank)}</div>` : ''}
     <button class="noimg" data-act="img" style="width:100%;margin-top:10px">🖼 Print / Export Gambar</button>
     <details class="noimg" style="margin-top:8px"><summary class="muted" style="cursor:pointer">Rincian orderan (${st.per.length})</summary><div class="tw" style="margin-top:6px"><table><thead><tr><th>Tgl</th><th>Customer</th><th>Peran</th><th class="r">Total</th><th class="r">Setoran</th></tr></thead><tbody>${detail}</tbody></table></div></details>
@@ -744,7 +785,7 @@ async function viewRekap() {
   $('#view').innerHTML = `<div class="bar">
     <label>Dari <input type="date" id="r-from" value="${f.from}"></label><label>Sampai <input type="date" id="r-to" value="${f.to}"></label>
     <select id="r-w"><option value="">Semua teknisi/korlap</option>${S.workers.map(w => `<option value="${w.id}">${esc(w.nama)}</option>`).join('')}</select></div>
-  <div class="muted" style="margin-bottom:8px">Kartu hanya menampilkan orderan yang sudah lunas dan belum disetor. Setelah klik Simpan di kartu teknisi, omset kartu itu kembali 0 dan komisi 5% di kartu korlap dari orderan tersebut juga di-reset (nilainya pindah ke "Setoran Sebelumnya" korlap sampai dibayar). Positif = pekerja harus setor ke owner, negatif = owner harus bayar. Urutan kartu bisa digeser dengan tombol ↑ ↓.</div>
+  <div class="muted" style="margin-bottom:8px">Kartu hanya menampilkan orderan yang sudah lunas dan belum disetor. Setelah klik Simpan di kartu teknisi, omset kartu itu kembali 0 dan komisi 5% di kartu korlap dari orderan tersebut juga di-reset (nilainya pindah ke "Setoran Sebelumnya" korlap sampai dibayar). Positif = pekerja harus setor ke Kurasin, negatif = Kurasin harus bayar. Urutan kartu bisa digeser dengan tombol ↑ ↓.</div>
   <div class="cards" id="r-cards"></div><div id="r-people"></div>`;
   $('#r-w').value = f.worker;
   $('#r-from').onchange = e => { f.from = e.target.value; renderRekap(); };
@@ -772,7 +813,7 @@ async function viewRekap() {
       const { error } = await sb.from('setoran_payments').delete().eq('id', last.id); if (error) throw error;
       await loadPayments(); renderRekap(); toast('Pembayaran dibatalkan — data omset dikembalikan');
     } else if (act === 'edit') {
-      const v = prompt(`Saldo awal ${w.nama} sebelum pakai aplikasi.\nPositif = harus setor ke owner, negatif = owner harus bayar.`, num(w.saldo_awal));
+      const v = prompt(`Saldo awal ${w.nama} sebelum pakai aplikasi.\nPositif = harus setor ke Kurasin, negatif = Kurasin harus bayar.`, num(w.saldo_awal));
       if (v === null) return;
       const { error } = await sb.from('workers').update({ saldo_awal: toNum(v) }).eq('id', w.id); if (error) throw error;
       await loadMaster(); renderRekap(); toast('Saldo awal tersimpan');
@@ -790,11 +831,141 @@ function renderRekap() {
     .filter(st => st.w.aktif || st.open.length || st.sebelum || st.akhir || st.pays.length);
   const piutang = sumBy(stats.filter(x => x.akhir > 0), x => x.akhir), hutang = -sumBy(stats.filter(x => x.akhir < 0), x => x.akhir);
   $('#r-cards').innerHTML = [
-    ['Orderan belum disetor', sumBy(stats, x => x.own.length)], ['Omset', rp(sumBy(stats, x => x.omset))], ['Bagian owner', rp(sumBy(stats, x => x.owner))],
-    ['Piutang owner (setoran masuk)', rp(piutang)], ['Hutang owner (harus dibayar)', rp(hutang)]
+    ['Orderan belum disetor', sumBy(stats, x => x.own.length)], ['Omset', rp(sumBy(stats, x => x.omset))], ['Bagian Kurasin', rp(sumBy(stats, x => x.owner))],
+    ['Piutang Kurasin (setoran masuk)', rp(piutang)], ['Hutang Kurasin (harus dibayar)', rp(hutang)], ['Selisih piutang − hutang', rp(piutang - hutang)]
   ].map(([a, b]) => `<div class="card"><small>${a}</small><b>${b}</b></div>`).join('');
   const sec = (title, role) => { const l = stats.filter(x => x.w.role === role); return l.length ? `<h3>${title}</h3><div class="pgrid">${l.map((x, i) => rekapCard(x, f.worker ? 0 : i, f.worker ? 1 : l.length)).join('')}</div>` : ''; };
   $('#r-people').innerHTML = (sec('Rekap Korlap', 'korlap') + sec('Rekap Teknisi', 'teknisi')) || '<p class="muted">Belum ada teknisi/korlap. Tambahkan di menu Master & Pengaturan.</p>';
+}
+
+/* ===== LAPORAN ===== */
+const BLN = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
+const shortRp = v => { const a = Math.abs(v), g = v < 0 ? '-' : ''; if (a >= 1e6) return g + (a / 1e6).toFixed(a >= 1e7 ? 0 : 1).replace('.0', '') + 'jt'; if (a >= 1e3) return g + Math.round(a / 1e3) + 'rb'; return g + Math.round(a); };
+async function loadExpenses() {
+  const f = F.lap;
+  S.expenses = await fetchAll(() => sb.from('expenses').select('*').gte('tanggal', f.from).lte('tanggal', f.to).order('tanggal').order('created_at'));
+}
+function buckets(from, to) {
+  const days = Math.round((new Date(to + 'T00:00:00') - new Date(from + 'T00:00:00')) / 864e5) + 1;
+  const keys = [], monthly = days > 45;
+  if (!monthly) { for (let i = 0; i < days; i++) { const d = new Date(from + 'T00:00:00'); d.setDate(d.getDate() + i); keys.push(isoLocal(d)); } }
+  else {
+    const end = to.slice(0, 7); let d = new Date(from.slice(0, 7) + '-01T00:00:00');
+    for (let guard = 0; guard < 240; guard++) { const k = isoLocal(d).slice(0, 7); keys.push(k); if (k >= end) break; d.setMonth(d.getMonth() + 1); }
+  }
+  return { monthly, keys, label: k => (monthly ? `${BLN[+k.slice(5, 7) - 1]} ${k.slice(2, 4)}` : `${k.slice(8)}/${k.slice(5, 7)}`) };
+}
+function netChart(b) {
+  const W = 760, H = 260, L = 10, R = 10, T = 26, B = 40, n = b.length;
+  const vals = b.map(x => x.v), mx = Math.max(0, ...vals), mn = Math.min(0, ...vals), span = (mx - mn) || 1;
+  const y = v => T + (mx - v) / span * (H - T - B), bw = (W - L - R) / n, w = Math.max(2, Math.min(36, bw * 0.7)), every = Math.ceil(n / 14);
+  let g = `<line x1="${L}" x2="${W - R}" y1="${y(0)}" y2="${y(0)}" stroke="#98a2b3"/>`;
+  b.forEach((x, i) => {
+    const cx = L + bw * (i + 0.5), y0 = y(0), y1 = y(x.v), top = Math.min(y0, y1), h = Math.max(x.v ? 2 : 0, Math.abs(y1 - y0));
+    g += `<rect x="${cx - w / 2}" y="${top}" width="${w}" height="${h}" rx="3" fill="${x.v >= 0 ? '#2563eb' : '#c62828'}"><title>${x.label}: ${rp(x.v)}</title></rect>`;
+    if (n <= 16 && x.v) g += `<text x="${cx}" y="${x.v >= 0 ? top - 5 : top + h + 12}" text-anchor="middle" font-size="11" fill="#344054">${shortRp(x.v)}</text>`;
+    if (i % every === 0) g += `<text x="${cx}" y="${H - 14}" text-anchor="middle" font-size="11" fill="#667085">${x.label}</text>`;
+  });
+  return `<svg viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label="Grafik laba bersih">${g}</svg>`;
+}
+function expenseForm(x) {
+  openModal(`<h3>${x ? 'Edit' : 'Tambah'} Biaya / Pembelian</h3><div class="form">
+    <div class="two"><label>Tanggal<input type="date" id="ex-d" value="${x ? x.tanggal : today()}"></label>
+    <label>Jenis<select id="ex-k"><option value="biaya">Biaya (operasional)</option><option value="pembelian">Pembelian (bahan / alat)</option></select></label></div>
+    <label>Keterangan<input id="ex-t" value="${esc(x && x.keterangan)}" placeholder="mis. bensin, iklan, beli pompa"></label>
+    <label>Nominal (Rp)<input type="number" min="0" id="ex-n" value="${x ? num(x.nominal) : ''}"></label>
+    <div class="acts"><button class="pri" id="ex-ok">Simpan</button><button id="ex-no">Batal</button></div></div>`);
+  $('#ex-k').value = x ? x.kategori : 'biaya';
+  $('#ex-no').onclick = closeModal;
+  $('#ex-ok').onclick = run(async () => {
+    const row = { tanggal: $('#ex-d').value, kategori: $('#ex-k').value, keterangan: $('#ex-t').value.trim(), nominal: num($('#ex-n').value) };
+    if (!row.tanggal) throw new Error('Isi tanggal'); if (!row.keterangan) throw new Error('Isi keterangan'); if (row.nominal <= 0) throw new Error('Isi nominal');
+    const { error } = x ? await sb.from('expenses').update(row).eq('id', x.id) : await sb.from('expenses').insert(row);
+    if (error) throw error;
+    closeModal(); await loadExpenses(); renderLaporan(); toast('Tersimpan');
+  });
+}
+async function viewLaporan() {
+  const f = F.lap;
+  $('#view').innerHTML = `<div class="bar"><label>Dari <input type="date" id="l-from" value="${f.from}"></label><label>Sampai <input type="date" id="l-to" value="${f.to}"></label></div><div id="l-body"><p class="muted">Memuat…</p></div>`;
+  const reload = run(async () => { if (!f.from || !f.to || f.from > f.to) throw new Error('Rentang tanggal tidak valid'); await loadExpenses(); renderLaporan(); });
+  $('#l-from').onchange = e => { f.from = e.target.value; reload(); };
+  $('#l-to').onchange = e => { f.to = e.target.value; reload(); };
+  $('#l-body').onclick = run(async e => {
+    const b = e.target.closest('[data-act]'); if (!b) return;
+    if (b.dataset.act === 'add') return expenseForm();
+    const x = S.expenses.find(y => y.id === b.closest('tr').dataset.id); if (!x) return;
+    if (b.dataset.act === 'edit') expenseForm(x);
+    else if (b.dataset.act === 'del') {
+      if (!confirm(`Hapus "${x.keterangan}" (${rp(x.nominal)})?`)) return;
+      const { error } = await sb.from('expenses').delete().eq('id', x.id); if (error) throw error;
+      await loadExpenses(); renderLaporan(); toast('Dihapus');
+    }
+  });
+  await loadExpenses(); renderLaporan();
+}
+function renderLaporan() {
+  const f = F.lap, ex = S.expenses;
+  const os = S.orders.filter(o => o.status === 'selesai' && o.tgl_selesai && o.tgl_selesai >= f.from && o.tgl_selesai <= f.to);
+  const penjualan = sumBy(os, o => num(o.total) - num(o.tip));
+  const bagian = sumBy(os, o => num(o.bagian_pelaksana) - num(o.tip)), komisi = sumBy(os, o => num(o.komisi_korlap)), modal = bagian + komisi;
+  const pembelian = sumBy(ex.filter(e => e.kategori === 'pembelian'), e => num(e.nominal));
+  const biayaRows = ex.filter(e => e.kategori === 'biaya'), biaya = sumBy(biayaRows, e => num(e.nominal));
+  const kotor = penjualan - pembelian - modal, bersih = kotor - biaya;
+  const cls = v => (v < 0 ? 'neg' : 'pos');
+  /* grafik laba bersih: laba order (bagian Kurasin) - pembelian - biaya, per hari / per bulan */
+  const bk = buckets(f.from, f.to), val = {}; bk.keys.forEach(k => (val[k] = 0));
+  const kf = d => (bk.monthly ? d.slice(0, 7) : d);
+  os.forEach(o => { const k = kf(o.tgl_selesai); if (k in val) val[k] += num(o.bagian_owner); });
+  ex.forEach(e => { const k = kf(e.tanggal); if (k in val) val[k] -= num(e.nominal); });
+  const series = bk.keys.map(k => ({ label: bk.label(k), v: Math.round(val[k]) }));
+  /* 5 teratas */
+  const items = {}, custs = {};
+  os.forEach(o => {
+    const std = sumBy(o.items || [], i => num(i.harga) * num(i.qty));
+    (o.items || []).forEach(i => {
+      const it = items[i.nama] || (items[i.nama] = { name: i.nama, qty: 0, omset: 0, laba: 0 }), rev = num(i.harga) * num(i.qty);
+      it.qty += num(i.qty); it.omset += rev; if (std > 0) it.laba += num(o.bagian_owner) * rev / std;
+    });
+    const c = custs[o.wa] || (custs[o.wa] = { name: o.nama, n: 0, omset: 0, last: '' });
+    c.n++; c.omset += num(o.total); if (o.tgl_selesai >= c.last) { c.last = o.tgl_selesai; c.name = o.nama; }
+  });
+  const top = (obj, key) => Object.values(obj).sort((a, b) => b[key] - a[key]).slice(0, 5);
+  const rank = (title, rows, fmt, sub) => `<div class="card"><h4 style="margin:0 0 10px">${title}</h4>${rows.length ? `<ol class="rank">${rows.map((r, i) => `<li><span class="rk">${i + 1}</span><span class="rn">${esc(r.name)}<small class="muted">${sub(r)}</small></span><b>${fmt(r)}</b></li>`).join('')}</ol>` : '<p class="muted">Belum ada data</p>'}</div>`;
+  const grp = {}; biayaRows.forEach(e => { const k = e.keterangan || '-'; grp[k] = (grp[k] || 0) + num(e.nominal); });
+  const days = Math.round((new Date(f.to + 'T00:00:00') - new Date(f.from + 'T00:00:00')) / 864e5) + 1;
+  $('#l-body').innerHTML = `
+  <div class="cards">
+    <div class="card"><small>Penjualan</small><b>${rp(penjualan)}</b></div>
+    <div class="card"><small>Modal (teknisi/korlap + komisi)</small><b>${rp(modal)}</b></div>
+    <div class="card"><small>Pembelian + Biaya</small><b>${rp(pembelian + biaya)}</b></div>
+    <div class="card"><small>Laba Bersih</small><b class="${cls(bersih)}">${rp(bersih)}</b></div>
+  </div>
+  <h3>Grafik laba bersih <span class="muted" style="font-weight:400">per ${bk.monthly ? 'bulan' : 'hari'}</span></h3>
+  <div class="card">${days > 0 ? netChart(series) : ''}</div>
+  <h3>5 teratas</h3>
+  <div class="cols3">
+    ${rank('Item paling laku', top(items, 'qty'), r => r.qty + ' unit', r => rp(r.omset))}
+    ${rank('Item paling menguntungkan', top(items, 'laba'), r => rp(r.laba), r => r.qty + ' unit')}
+    ${rank('Pelanggan terbaik', top(custs, 'omset'), r => rp(r.omset), r => r.n + ' order')}
+  </div>
+  <div class="muted" style="margin-top:6px">Keuntungan item = bagian Kurasin dari tiap orderan, dibagi ke item sesuai porsi harganya. Pelanggan terbaik diurutkan dari total tagihan (omset).</div>
+  <h3>Laporan laba rugi <span class="muted" style="font-weight:400">${fmtD(f.from)} – ${fmtD(f.to)}</span></h3>
+  <div class="tw"><table class="pl"><tbody>
+    <tr><td>Penjualan<div class="muted">${os.length} orderan selesai, setelah diskon, tanpa tip</div></td><td class="r">${rp(penjualan)}</td></tr>
+    <tr><td>Pembelian</td><td class="r">${rp(-pembelian)}</td></tr>
+    <tr><td>Modal</td><td class="r">${rp(-modal)}</td></tr>
+    <tr class="sub"><td>Bagian teknisi &amp; korlap</td><td class="r">${rp(-bagian)}</td></tr>
+    <tr class="sub"><td>Komisi korlap</td><td class="r">${rp(-komisi)}</td></tr>
+    <tr class="tot"><td>Laba Kotor</td><td class="r ${cls(kotor)}">${rp(kotor)}</td></tr>
+    <tr><td>Biaya-biaya</td><td class="r">${rp(-biaya)}</td></tr>
+    ${Object.entries(grp).map(([k, v]) => `<tr class="sub"><td>${esc(k)}</td><td class="r">${rp(-v)}</td></tr>`).join('')}
+    <tr class="tot"><td>Laba Bersih</td><td class="r ${cls(bersih)}">${rp(bersih)}</td></tr>
+  </tbody></table></div>
+  <div class="bar" style="margin-top:20px"><h3 style="margin:0;flex:1">Input biaya &amp; pembelian</h3><button class="pri" data-act="add">+ Tambah</button></div>
+  <div class="tw"><table><thead><tr><th>Tanggal</th><th>Jenis</th><th>Keterangan</th><th class="r">Nominal</th><th></th></tr></thead><tbody>
+    ${ex.map(e => `<tr data-id="${e.id}"><td class="nw">${fmtD(e.tanggal)}</td><td>${e.kategori === 'pembelian' ? 'Pembelian' : 'Biaya'}</td><td>${esc(e.keterangan)}</td><td class="r nw">${rp(e.nominal)}</td><td class="nw"><button data-act="edit">✎ Edit</button> <button class="x" data-act="del">🗑 Hapus</button></td></tr>`).join('') || '<tr><td colspan="5" class="muted" style="text-align:center;padding:22px">Belum ada biaya atau pembelian di rentang tanggal ini</td></tr>'}
+  </tbody></table></div>`;
 }
 
 /* ===== THR ===== */
@@ -926,7 +1097,7 @@ async function viewMaster() {
     <div class="two"><label>Bagian teknisi dari harga jasa (%) — dipakai jika bagian pelaksana jasa dikosongkan<input type="number" name="pct_teknisi" value="${num(s.pct_teknisi)}"></label><label>Bagian korlap dari harga jasa jika korlap yang kerja (%)<input type="number" name="pct_korlap" value="${num(s.pct_korlap)}"></label></div>
     <div class="two"><label>Komisi korlap dari omset (%)<input type="number" step="0.1" name="komisi_korlap" value="${num(s.komisi_korlap)}"></label><label>THR per tanggal kerja (Rp)<input type="number" name="thr_per_hari" value="${num(s.thr_per_hari)}"></label></div>
     <div class="acts"><button class="pri" type="submit">Simpan pengaturan</button></div>
-    <div class="muted">Bagian owner = sisa. Diskon ditanggung owner. Tip 100% untuk pelaksana dan tidak dihitung komisi korlap.</div>
+    <div class="muted">Bagian Kurasin = sisa. Diskon ditanggung Kurasin. Tip 100% untuk pelaksana dan tidak dihitung komisi korlap.</div>
   </form>
   <div class="bar" style="margin-top:20px"><h4 style="margin:0;flex:1">Teknisi & Korlap</h4><button class="pri" id="w-add">+ Tambah</button></div>
   <div class="tw"><table><thead><tr><th>Nama</th><th>Peran</th><th>Status</th><th></th></tr></thead><tbody id="m-w">${S.workers.map(wrow).join('') || '<tr><td colspan="4" class="muted">Belum ada data</td></tr>'}</tbody></table></div>

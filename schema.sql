@@ -158,3 +158,17 @@ alter table workers add column if not exists urutan int default 0;
 alter table orders add column if not exists tip numeric default 0;
 alter table orders add column if not exists cust_lunas boolean default true;
 alter table orders add column if not exists cust_tgl_lunas date;
+
+-- ===== Tambahan v7 (aman dijalankan ulang): note customer & biaya/pembelian untuk laporan =====
+alter table customers add column if not exists note text;
+create table if not exists expenses (
+  id uuid primary key default gen_random_uuid(),
+  tanggal date not null,
+  kategori text not null check (kategori in ('biaya','pembelian')),
+  keterangan text,
+  nominal numeric not null default 0,
+  created_at timestamptz default now()
+);
+alter table expenses enable row level security;
+drop policy if exists "admin_all" on expenses;
+create policy "admin_all" on expenses for all to authenticated using (true) with check (true);

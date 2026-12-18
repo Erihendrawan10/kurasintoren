@@ -269,6 +269,7 @@ function renderOrderList() {
 }
 async function setOrderStatus(o, status, ask) {
   if (ask && !confirm(ask)) return;
+  if (status === 'cancel' && o.counted_value != null) { await uncountCustomer(o); const u = await sb.from('orders').update({ counted_value: null }).eq('id', o.id); if (u.error) throw u.error; }
   const { error } = await sb.from('orders').update({ status }).eq('id', o.id); if (error) throw error;
   await reloadOrders(); toast(status === 'cancel' ? 'Orderan dicancel' : 'Orderan diaktifkan lagi');
 }
@@ -283,6 +284,7 @@ function lunasForm(o) {
   $('#ln-ok').onclick = run(async () => {
     const { error } = await sb.from('orders').update({ cust_lunas: true, cust_tgl_lunas: $('#ln-d').value || today(), diterima_oleh: $('#ln-m').value }).eq('id', o.id);
     if (error) throw error;
+    await syncCustomer({ ...o, cust_lunas: true }, num(o.total));
     closeModal(); await reloadOrders(); toast('Ditandai lunas'); showReceipt(o.id);
   });
 }
@@ -388,10 +390,8 @@ async function cleanThrDay(workerId, tanggal, exceptId) {
   const still = S.orders.some(x => x.id !== exceptId && x.status === 'selesai' && x.worker_id === workerId && x.tgl_selesai === tanggal);
   if (!still) await sb.from('thr_days').delete().eq('worker_id', workerId).eq('tanggal', tanggal);
 }
-async function deleteOrder(o) {
-  if (!confirm(`Hapus orderan ${o.nama} (${fmtD(o.tgl_order)})?\nSemua data terkait ikut dihapus/disesuaikan: customer, rekap setoran, komisi korlap, dan THR.`)) return;
-  if (isSettled(o) && !confirm('Orderan ini sudah termasuk setoran yang dibayar. Menghapusnya akan mengubah saldo. Tetap hapus?')) return;
-  const { error } = await sb.from('orders').delete().eq('id', o.id); if (error) throw error;
+/* Keluarkan order dari data customer (dipakai saat hapus, cancel, atau berubah jadi belum lunas) */
+async function uncountCustomer(o) {
   if (o.counted_value != null) {
     const c = S.customers.find(x => x.wa === o.wa);
     if (c) {
@@ -412,6 +412,12 @@ async function deleteOrder(o) {
       }
     }
   }
+}
+async function deleteOrder(o) {
+  if (!confirm(`Hapus orderan ${o.nama} (${fmtD(o.tgl_order)})?\nSemua data terkait ikut dihapus/disesuaikan: customer, rekap setoran, komisi korlap, dan THR.`)) return;
+  if (isSettled(o) && !confirm('Orderan ini sudah termasuk setoran yang dibayar. Menghapusnya akan mengubah saldo. Tetap hapus?')) return;
+  const { error } = await sb.from('orders').delete().eq('id', o.id); if (error) throw error;
+  await uncountCustomer(o);
   if (o.status === 'selesai') await cleanThrDay(o.worker_id, o.tgl_selesai, o.id);
   const hit = S.payments.filter(p => (p.order_ids || []).includes(o.id));
   for (const p of hit) { const r = await sb.from('setoran_payments').update({ order_ids: p.order_ids.filter(x => x !== o.id) }).eq('id', p.id); if (r.error) throw r.error; }
@@ -503,8 +509,9 @@ async function saveFinish(o, thenReceipt) {
   const t = await sb.from('thr_days').upsert({ worker_id: r.w.id, tanggal: row.tgl_selesai }, { onConflict: 'worker_id,tanggal', ignoreDuplicates: true });
   if (t.error) throw t.error;
   if (o.status === 'selesai' && o.worker_id && (o.worker_id !== row.worker_id || o.tgl_selesai !== row.tgl_selesai)) await cleanThrDay(o.worker_id, o.tgl_selesai, o.id);
-  await syncCustomer(data, c.total);
-  closeModal(); await reloadOrders(); toast('Tersimpan');
+  if (lunas) await syncCustomer(data, c.total);
+  else if (data.counted_value != null) { await uncountCustomer(data); const u = await sb.from('orders').update({ counted_value: null }).eq('id', data.id); if (u.error) throw u.error; }
+  closeModal(); await reloadOrders(); toast(lunas ? 'Tersimpan' : 'Tersimpan — belum lunas, belum masuk customer & rekap');
   if (thenReceipt) showReceipt(data.id);
 }
 async function syncCustomer(o, total) {
@@ -786,7 +793,7 @@ async function viewRekap() {
     <label>Dari <input type="date" id="r-from" value="${f.from}"></label><label>Sampai <input type="date" id="r-to" value="${f.to}"></label>
     <select id="r-w"><option value="">Semua teknisi/korlap</option>${S.workers.map(w => `<option value="${w.id}">${esc(w.nama)}</option>`).join('')}</select></div>
   <div class="muted" style="margin-bottom:8px">Kartu hanya menampilkan orderan yang sudah lunas dan belum disetor. Setelah klik Simpan di kartu teknisi, omset kartu itu kembali 0 dan komisi 5% di kartu korlap dari orderan tersebut juga di-reset (nilainya pindah ke "Setoran Sebelumnya" korlap sampai dibayar). Positif = pekerja harus setor ke Kurasin, negatif = Kurasin harus bayar. Urutan kartu bisa digeser dengan tombol ↑ ↓.</div>
-  <div class="cards" id="r-cards"></div><div id="r-people"></div>`;
+  <div class="cards c3" id="r-cards"></div><div id="r-people"></div>`;
   $('#r-w').value = f.worker;
   $('#r-from').onchange = e => { f.from = e.target.value; renderRekap(); };
   $('#r-to').onchange = e => { f.to = e.target.value; renderRekap(); };
@@ -830,10 +837,11 @@ function renderRekap() {
   const stats = S.workers.filter(w => !f.worker || w.id === f.worker).map(personStats)
     .filter(st => st.w.aktif || st.open.length || st.sebelum || st.akhir || st.pays.length);
   const piutang = sumBy(stats.filter(x => x.akhir > 0), x => x.akhir), hutang = -sumBy(stats.filter(x => x.akhir < 0), x => x.akhir);
+  const sel = piutang - hutang;
   $('#r-cards').innerHTML = [
-    ['Orderan belum disetor', sumBy(stats, x => x.own.length)], ['Omset', rp(sumBy(stats, x => x.omset))], ['Bagian Kurasin', rp(sumBy(stats, x => x.owner))],
-    ['Piutang Kurasin (setoran masuk)', rp(piutang)], ['Hutang Kurasin (harus dibayar)', rp(hutang)], ['Selisih piutang − hutang', rp(piutang - hutang)]
-  ].map(([a, b]) => `<div class="card"><small>${a}</small><b>${b}</b></div>`).join('');
+    ['Orderan belum disetor', sumBy(stats, x => x.own.length), ''], ['Omset', rp(sumBy(stats, x => x.omset)), ''], ['Bagian Kurasin', rp(sumBy(stats, x => x.owner)), ''],
+    ['Piutang', rp(piutang), ''], ['Hutang', rp(hutang), ''], ['Selisih', rp(sel), sel < 0 ? 'neg' : sel > 0 ? 'pos' : '']
+  ].map(([a, b, c]) => `<div class="card"><small>${a}</small><b class="${c}">${b}</b></div>`).join('');
   const sec = (title, role) => { const l = stats.filter(x => x.w.role === role); return l.length ? `<h3>${title}</h3><div class="pgrid">${l.map((x, i) => rekapCard(x, f.worker ? 0 : i, f.worker ? 1 : l.length)).join('')}</div>` : ''; };
   $('#r-people').innerHTML = (sec('Rekap Korlap', 'korlap') + sec('Rekap Teknisi', 'teknisi')) || '<p class="muted">Belum ada teknisi/korlap. Tambahkan di menu Master & Pengaturan.</p>';
 }

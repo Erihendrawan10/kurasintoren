@@ -188,3 +188,6 @@ create table if not exists ad_daily (
 alter table ad_daily enable row level security;
 drop policy if exists "admin_all" on ad_daily;
 create policy "admin_all" on ad_daily for all to authenticated using (true) with check (true);
+
+-- ===== Tambahan v12 (aman dijalankan ulang): catatan data customer sebelum order, untuk dikembalikan saat order dihapus =====
+alter table orders add column if not exists cust_prev jsonb;

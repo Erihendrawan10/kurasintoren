@@ -443,26 +443,30 @@ async function cleanThrDay(workerId, tanggal, exceptId) {
 }
 /* Keluarkan order dari data customer (dipakai saat hapus, cancel, atau berubah jadi belum lunas) */
 async function uncountCustomer(o) {
-  if (o.counted_value != null) {
-    const c = S.customers.find(x => x.wa === o.wa);
-    if (c) {
-      const n = Math.max(0, num(c.jumlah_order) - 1);
-      if (n === 0) {
-        const r = await sb.from('customers').delete().eq('wa', c.wa); if (r.error) throw r.error;
-        S.customers = S.customers.filter(x => x.wa !== c.wa);
-      } else {
-        const rest = S.orders.filter(x => x.id !== o.id && x.wa === o.wa && x.counted_value != null)
-          .sort((p, q) => q.tgl_order.localeCompare(p.tgl_order) || String(q.created_at).localeCompare(String(p.created_at)));
-        const row = { ...c, jumlah_order: n, total_value: Math.max(0, num(c.total_value) - num(o.counted_value)), updated_at: new Date().toISOString() };
-        if (rest.length) {
-          const l = rest[0];
-          Object.assign(row, { nama: l.nama, alamat: l.alamat, kecamatan: l.kecamatan, kota: l.kota, provinsi: l.provinsi, note: l.note, last_value: num(l.counted_value), last_order_date: l.tgl_order });
-        }
-        const r = await sb.from('customers').upsert(row, { onConflict: 'wa' }); if (r.error) throw r.error;
-        Object.assign(c, row);
-      }
-    }
+  if (o.counted_value == null) return;
+  const c = S.customers.find(x => x.wa === o.wa);
+  if (!c) return;
+  const n = Math.max(0, num(c.jumlah_order) - 1);
+  if (n === 0) {
+    const r = await sb.from('customers').delete().eq('wa', c.wa); if (r.error) throw r.error;
+    S.customers = S.customers.filter(x => x.wa !== c.wa);
+    return;
   }
+  const total = Math.max(0, num(c.total_value) - num(o.counted_value));
+  const row = { ...c, jumlah_order: n, total_value: total, updated_at: new Date().toISOString() };
+  const wasLatest = !c.last_order_date || o.tgl_order >= c.last_order_date;
+  const rest = S.orders.filter(x => x.id !== o.id && x.wa === o.wa && x.counted_value != null)
+    .sort((p, q) => q.tgl_order.localeCompare(p.tgl_order) || String(q.created_at).localeCompare(String(p.created_at)));
+  if (rest.length) {
+    /* ada orderan sebelumnya: customer kembali ke data orderan terakhir yang tersisa */
+    const l = rest[0];
+    Object.assign(row, { nama: l.nama, alamat: l.alamat, kecamatan: l.kecamatan, kota: l.kota, provinsi: l.provinsi, note: l.note, last_value: num(l.counted_value), last_order_date: l.tgl_order });
+  } else if (wasLatest) {
+    if (o.cust_prev) Object.assign(row, o.cust_prev);   // data customer sebelum orderan ini (mis. hasil upload data lama)
+    else Object.assign(row, { last_value: Math.round(total / n) });   // tanpa catatan lama: pakai rata-rata value
+  }
+  const r = await sb.from('customers').upsert(row, { onConflict: 'wa' }); if (r.error) throw r.error;
+  Object.assign(c, row);
 }
 async function deleteOrder(o) {
   if (!confirm(`Hapus orderan ${o.nama} (${fmtD(o.tgl_order)})?\nSemua data terkait ikut dihapus/disesuaikan: customer, rekap setoran, komisi korlap, dan THR.`)) return;
@@ -568,7 +572,8 @@ async function saveFinish(o, thenReceipt) {
 async function syncCustomer(o, total) {
   const od = o.tgl_order; const c = S.customers.find(x => x.wa === o.wa);
   const info = { nama: o.nama, alamat: o.alamat, kecamatan: o.kecamatan, kota: o.kota, provinsi: o.provinsi, note: o.note };
-  let row;
+  let row, prev = null;
+  if (c && o.counted_value == null) prev = { nama: c.nama, alamat: c.alamat, kecamatan: c.kecamatan, kota: c.kota, provinsi: c.provinsi, note: c.note, last_value: c.last_value, last_order_date: c.last_order_date, first_order_date: c.first_order_date };
   if (!c) {
     row = { wa: o.wa, ...info, jumlah_order: 1, total_value: total, last_value: total, first_order_date: od, last_order_date: od };
   } else {
@@ -585,7 +590,10 @@ async function syncCustomer(o, total) {
   }
   row.updated_at = new Date().toISOString();
   let r = await sb.from('customers').upsert(row, { onConflict: 'wa' }); if (r.error) throw r.error;
-  r = await sb.from('orders').update({ counted_value: total }).eq('id', o.id); if (r.error) throw r.error;
+  const upd = { counted_value: total }; if (o.counted_value == null) upd.cust_prev = prev;
+  r = await sb.from('orders').update(upd).eq('id', o.id);
+  if (r.error && 'cust_prev' in upd) { delete upd.cust_prev; r = await sb.from('orders').update(upd).eq('id', o.id); }   // kolom cust_prev belum ada (SQL v12 belum dijalankan)
+  if (r.error) throw r.error;
   if (c) Object.assign(c, row); else S.customers.push(row);
 }
 

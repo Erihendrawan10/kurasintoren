@@ -982,8 +982,8 @@ async function viewPemasaran() {
 const dvz = (a, b) => (b > 0 ? a / b : null);
 function mktCalc(from, to, ads) {
   const biaya = sumBy(ads, a => num(a.biaya)), kontak = sumBy(ads, a => num(a.kontak));
-  const om = S.orders.filter(o => o.status !== 'cancel' && o.sumber === 'meta' && o.tgl_order >= from && o.tgl_order <= to);
   const oms = S.orders.filter(o => o.status === 'selesai' && o.cust_lunas !== false && o.sumber === 'meta' && o.tgl_selesai >= from && o.tgl_selesai <= to);
+  const om = oms;   // order Meta dihitung hanya yang sudah selesai & lunas
   const omset = sumBy(oms, o => num(o.total) - num(o.tip)), laba = sumBy(oms, o => num(o.bagian_owner));
   return { biaya, kontak, n: om.length, omset, labaIklan: laba - biaya, cpl: dvz(biaya, kontak), cac: dvz(biaya, om.length), conv: dvz(om.length, kontak), roas: dvz(omset, biaya) };
 }
@@ -1001,7 +1001,7 @@ function renderPemasaran() {
     ${cmpCard('Biaya iklan', rp(c.biaya), c.biaya, p.biaya, rp)}
     ${cmpCard('Kontak masuk', N(c.kontak), c.kontak, p.kontak, N)}
     ${cmpCard('Biaya per kontak', R(c.cpl), c.cpl, p.cpl, R)}
-    ${cmpCard('Order dari Meta', N(c.n), c.n, p.n, N)}
+    ${cmpCard('Order dari Meta (lunas)', N(c.n), c.n, p.n, N)}
     ${cmpCard('Kontak → order', P(c.conv), c.conv, p.conv, P)}
     ${cmpCard('Biaya per order', R(c.cac), c.cac, p.cac, R)}
     ${cmpCard('Omset dari Meta (selesai &amp; lunas)', rp(c.omset), c.omset, p.omset, rp)}

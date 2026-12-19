@@ -195,7 +195,7 @@ function filteredOrders(skipStatus) {
 async function viewOrders() {
   const f = F.orders; f.open = true; syncPreset(f);
   $('#view').innerHTML = `
-  <div class="pagehead"><h2>Orderan</h2><div class="pbtn"><button class="pri" id="o-new">＋ Orderan Baru</button></div></div>
+  <div class="pagehead"><div class="pbtn"><button class="pri" id="o-new">＋ Orderan Baru</button></div></div>
   <div class="panel">
     <div class="fgrid">
       <div class="fld grow"><span>Cari</span><input type="search" id="o-q" placeholder="Nama / WA / alamat" value="${esc(f.q)}"></div>
@@ -651,7 +651,7 @@ function showReceipt(id) {
 async function viewCustomers() {
   const f = F.cust; f.open = true; syncPreset(f);
   $('#view').innerHTML = `
-  <div class="pagehead"><h2>Customer</h2><div class="pbtn"><button class="pri" id="c-up">⬆ Upload data</button><button id="c-exp">⬇ Unduh CSV</button></div></div>
+  <div class="pagehead"><div class="pbtn"><button class="pri" id="c-up">⬆ Upload data</button><button id="c-exp">⬇ Unduh CSV</button></div></div>
   <div class="panel"><div class="fgrid">
     <div class="fld grow"><span>Cari</span><input type="search" id="c-q" placeholder="Nama / WA / kecamatan" value="${esc(f.q)}"></div>
     ${periodBar(f, 'c')}
@@ -841,8 +841,7 @@ async function viewRekap() {
   $('#view').innerHTML = '<p class="muted">Memuat…</p>';
   await loadPayments();
   $('#view').innerHTML = `
-  <div class="pagehead"><h2>Rekap Setoran</h2></div>
-  <div class="panel"><div class="fgrid">
+    <div class="panel"><div class="fgrid">
     ${periodBar(f, 'r')}
     <div class="fld"><span>Teknisi / korlap</span><select id="r-w"><option value="">Semua</option>${S.workers.map(w => `<option value="${w.id}">${esc(w.nama)}</option>`).join('')}</select></div>
   </div></div>
@@ -992,7 +991,7 @@ function adForm(x) {
 async function viewPemasaran() {
   const f = F.mkt;
   syncPreset(f);
-  $('#view').innerHTML = `<div class="pagehead"><h2>Pemasaran <span class="muted" style="font-weight:400">Meta Ads</span></h2><div class="pbtn"><button class="pri" id="m-add">＋ Catat iklan</button></div></div><div class="panel"><div class="fgrid">${periodBar(f, 'm')}</div></div><div id="m-body"><p class="muted">Memuat…</p></div>`;
+  $('#view').innerHTML = `<div class="pagehead"><div class="pbtn"><button class="pri" id="m-add">＋ Catat iklan</button></div></div><div class="panel"><div class="fgrid">${periodBar(f, 'm')}</div></div><div id="m-body"><p class="muted">Memuat…</p></div>`;
   const reload = run(async () => { if (!f.from || !f.to || f.from > f.to) throw new Error('Rentang tanggal tidak valid'); await loadAds(); renderPemasaran(); });
   bindPeriod(f, 'm', reload);
   $('#m-add').onclick = () => adForm();
@@ -1103,7 +1102,7 @@ function expenseForm(x) {
 async function viewLaporan() {
   const f = F.lap;
   syncPreset(f);
-  $('#view').innerHTML = `<div class="pagehead"><h2>Laporan</h2></div><div class="panel"><div class="fgrid">${periodBar(f, 'l')}</div></div><div id="l-body"><p class="muted">Memuat…</p></div>`;
+  $('#view').innerHTML = `<div class="panel"><div class="fgrid">${periodBar(f, 'l')}</div></div><div id="l-body"><p class="muted">Memuat…</p></div>`;
   const reload = run(async () => { if (!f.from || !f.to || f.from > f.to) throw new Error('Rentang tanggal tidak valid'); await loadExpenses(); renderLaporan(); });
   bindPeriod(f, 'l', reload);
   $('#l-body').onclick = run(async e => {

@@ -232,6 +232,7 @@ async function viewOrders() {
     const b = e.target.closest('[data-act]'); if (!b) return;
     const o = S.orders.find(x => x.id === b.dataset.id); if (!o) return;
     switch (b.dataset.act) {
+      case 'wa': openWaBiz(o.wa); break;
       case 'edit': orderForm(o); break;
       case 'done': case 'finish': finishForm(o); break;
       case 'kw': showReceipt(o.id); break;
@@ -276,7 +277,7 @@ function renderOrderList() {
     return `<tr class="${o.status}">
       <td>${o.status === 'cancel' ? '' : `<input type="checkbox" data-sel="${o.id}" ${SEL.has(o.id) ? 'checked' : ''}>`}</td>
       <td class="nw">${fmtD(o.tgl_order)}${late}</td>
-      <td><b>${esc(o.nama)}</b><br><span class="muted">${esc(dispWA(o.wa))}</span> <a class="wab" href="${waBizLink(o.wa)}" ${/android/i.test(navigator.userAgent) ? '' : 'target="_blank" rel="noopener"'} title="Chat WhatsApp Business ke ${esc(dispWA(o.wa))}" aria-label="Chat WhatsApp"><svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><path fill="#fff" d="M12 3.5a8.5 8.5 0 0 0-7.3 12.8L3.5 20.5l4.3-1.1A8.5 8.5 0 1 0 12 3.5zm4.6 11.9c-.2.6-1.2 1.1-1.7 1.2-.4.1-1 .1-1.6-.1-.4-.1-.9-.3-1.5-.6-2.6-1.1-4.2-3.7-4.4-3.9-.1-.2-1-1.3-1-2.5s.6-1.8.9-2.1c.2-.2.5-.3.7-.3h.5c.2 0 .4 0 .6.5l.8 1.9c.1.1.1.3 0 .4l-.3.5-.4.4c-.1.1-.2.3-.1.5.5.8 1.1 1.5 1.9 2 .6.4 1.1.6 1.4.7.2.1.4.1.5-.1l.7-.9c.2-.2.3-.2.5-.1l1.8.9c.2.1.3.2.4.3.1.2.1.8-.1 1.4z"/></svg></a></td>
+      <td><b>${esc(o.nama)}</b><br><span class="muted">${esc(dispWA(o.wa))}</span> <button type="button" class="wab" data-act="wa" data-id="${o.id}" title="Buka WA Business ke ${esc(dispWA(o.wa))}" aria-label="Buka WA Business"><svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><path fill="#fff" d="M12 3.5a8.5 8.5 0 0 0-7.3 12.8L3.5 20.5l4.3-1.1A8.5 8.5 0 1 0 12 3.5zm4.6 11.9c-.2.6-1.2 1.1-1.7 1.2-.4.1-1 .1-1.6-.1-.4-.1-.9-.3-1.5-.6-2.6-1.1-4.2-3.7-4.4-3.9-.1-.2-1-1.3-1-2.5s.6-1.8.9-2.1c.2-.2.5-.3.7-.3h.5c.2 0 .4 0 .6.5l.8 1.9c.1.1.1.3 0 .4l-.3.5-.4.4c-.1.1-.2.3-.1.5.5.8 1.1 1.5 1.9 2 .6.4 1.1.6 1.4.7.2.1.4.1.5-.1l.7-.9c.2-.2.3-.2.5-.1l1.8.9c.2.1.3.2.4.3.1.2.1.8-.1 1.4z"/></svg></button></td>
       <td>${esc(wil)}${addr ? `<div class="muted oaddr">${addr}</div>` : ''}${o.note ? `<div class="muted">📝 ${esc(o.note)}</div>` : ''}</td>
       <td><span class="badge ${o.status}">${ST[o.status] || o.status}</span>${belum}</td>
       <td>${esc(wname(o.worker_id))}</td>
@@ -611,8 +612,9 @@ async function receiptCanvas() {
   return html2canvas($('#receipt'), { backgroundColor: '#ffffff', scale: 2, useCORS: true });
 }
 /* Android: langsung buka WhatsApp Business ke chat customer. HP/komputer lain: wa.me (mengikuti WhatsApp terpasang) */
+function openWaBiz(n) { const l = waBizLink(n); if (l.startsWith('intent:')) location.href = l; else window.open(l, '_blank', 'noopener'); }
 function waBizLink(n) {
-  if (/android/i.test(navigator.userAgent)) return `intent://send/${n}#Intent;scheme=smsto;package=com.whatsapp.w4b;action=android.intent.action.SENDTO;end`;
+  if (/android/i.test(navigator.userAgent)) return `intent://send/${n}#Intent;scheme=smsto;package=com.whatsapp.w4b;action=android.intent.action.SENDTO;S.browser_fallback_url=${encodeURIComponent('https://wa.me/' + n)};end`;
   return `https://wa.me/${n}`;
 }
 function showReceipt(id) {
@@ -651,7 +653,7 @@ function showReceipt(id) {
     pdf.save(kwName(o) + '.pdf');
     toast('PDF kwitansi disimpan');
   });
-  $('#kw-wa').onclick = () => { const l = waBizLink(o.wa); if (l.startsWith('intent:')) location.href = l; else window.open(l, '_blank'); };
+  $('#kw-wa').onclick = () => openWaBiz(o.wa);
   $('#kw-close').onclick = closeModal;
 }
 

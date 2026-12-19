@@ -55,9 +55,9 @@ const cfg = window.APP_CONFIG || {};
 let sb;
 const S = { settings: {}, workers: [], services: [], orders: [], customers: [], wilayah: [], payments: [], expenses: [], ads: [] };
 const F = {
-  orders: { from: '', to: '', status: '', q: '' },
-  rekap: { from: monthStart(), to: today(), lunas: false, worker: '' },
-  cust: { q: '', from: '', to: '' },
+  orders: { preset: 'max', from: '', to: '', status: '', q: '', worker: '' },
+  rekap: { preset: 'month', from: monthStart(), to: today(), lunas: false, worker: '' },
+  cust: { preset: 'max', q: '', from: '', to: '' },
   lap: { preset: 'month', from: monthStart(), to: today() },
   mkt: { preset: 'month', from: monthStart(), to: today() }
 };
@@ -189,17 +189,18 @@ async function loadWilayah(force) {
 const ST = { baru: 'Menunggu', selesai: 'Selesai', cancel: 'Cancel' };
 function filteredOrders(skipStatus) {
   const f = F.orders, q = f.q.toLowerCase();
-  return S.orders.filter(o => (!f.from || o.tgl_order >= f.from) && (!f.to || o.tgl_order <= f.to) && (skipStatus || !f.status || o.status === f.status) &&
+  return S.orders.filter(o => (!f.from || o.tgl_order >= f.from) && (!f.to || o.tgl_order <= f.to) && (!f.worker || o.worker_id === f.worker || o.korlap_id === f.worker) && (skipStatus || !f.status || o.status === f.status) &&
     (!q || [o.nama, o.wa, dispWA(o.wa), o.alamat, o.kecamatan, o.kota].join(' ').toLowerCase().includes(q)));
 }
 async function viewOrders() {
-  const f = F.orders;
+  const f = F.orders; f.open = true; syncPreset(f);
   $('#view').innerHTML = `
   <div class="toolbar">
     <button class="pri" id="o-new">＋ Orderan Baru</button>
     <input type="search" id="o-q" placeholder="Cari nama / WA / alamat" value="${esc(f.q)}">
-    <div class="dates"><label>Dari<input type="date" id="o-from" value="${f.from}"></label><label>Sampai<input type="date" id="o-to" value="${f.to}"></label></div>
   </div>
+  <div class="bar">${periodBar(f, 'o')}
+    <label>Pelaksana <select id="o-w"><option value="">Semua</option>${S.workers.map(w => `<option value="${w.id}">${esc(w.nama)} (${w.role === 'korlap' ? 'korlap' : 'teknisi'})</option>`).join('')}</select></label></div>
   <div class="chips" id="o-chips"></div>
   <div class="bar">
     <button id="o-copy">📋 Salin untuk spreadsheet</button>
@@ -208,8 +209,9 @@ async function viewOrders() {
   </div>
   <div class="tw"><table class="otbl"><thead><tr><th><input type="checkbox" id="o-all" title="Pilih semua"></th><th>Tgl</th><th>Customer</th><th>Lokasi</th><th>Status</th><th>Pelaksana</th><th class="r">Total</th><th>Aksi</th></tr></thead><tbody id="o-list"></tbody></table></div>`;
   $('#o-new').onclick = () => orderForm();
-  $('#o-from').onchange = e => { f.from = e.target.value; renderOrderList(); };
-  $('#o-to').onchange = e => { f.to = e.target.value; renderOrderList(); };
+  $('#o-w').value = f.worker;
+  $('#o-w').onchange = e => { f.worker = e.target.value; renderOrderList(); };
+  bindPeriod(f, 'o', renderOrderList);
   $('#o-q').oninput = e => { f.q = e.target.value; renderOrderList(); };
   $('#o-chips').onclick = e => { const b = e.target.closest('[data-st]'); if (b) { f.status = b.dataset.st; renderOrderList(); } };
   $('#o-all').onchange = e => { filteredOrders().filter(o => o.status !== 'cancel').slice(0, 300).forEach(o => (e.target.checked ? SEL.add(o.id) : SEL.delete(o.id))); renderOrderList(); };
@@ -632,11 +634,11 @@ function showReceipt(id) {
 
 /* ===== CUSTOMER ===== */
 async function viewCustomers() {
-  const f = F.cust;
+  const f = F.cust; f.open = true; syncPreset(f);
   $('#view').innerHTML = `<div class="toolbar">
     <input type="search" id="c-q" placeholder="Cari nama / WA / kecamatan" value="${esc(f.q)}">
-    <div class="dates"><label>Order terakhir dari<input type="date" id="c-from" value="${f.from}"></label><label>Sampai<input type="date" id="c-to" value="${f.to}"></label></div>
   </div>
+  <div class="bar">${periodBar(f, 'c')}<span class="muted">berdasarkan tanggal order terakhir</span></div>
   <div class="bar">
     <button id="c-copy">📋 Salin untuk spreadsheet</button>
     <label class="chk"><input type="checkbox" id="c-hdr" checked> dengan header</label>
@@ -645,8 +647,7 @@ async function viewCustomers() {
   </div>
   <div class="tw"><table><thead><tr><th>Nama</th><th>WA</th><th>Alamat</th><th>Kecamatan / Kota</th><th class="r">Order</th><th class="r">Repeat</th><th class="r">Total value</th><th class="r">Value terakhir</th><th>Order terakhir</th><th>Note</th></tr></thead><tbody id="c-body"></tbody></table></div>`;
   $('#c-q').oninput = e => { f.q = e.target.value; renderCust(); };
-  $('#c-from').onchange = e => { f.from = e.target.value; renderCust(); };
-  $('#c-to').onchange = e => { f.to = e.target.value; renderCust(); };
+  bindPeriod(f, 'c', renderCust);
   $('#c-up').onclick = uploadCust;
   $('#c-copy').onclick = run(async () => {
     const l = filteredCust(); if (!l.length) throw new Error('Tidak ada customer untuk disalin');
@@ -820,17 +821,16 @@ async function moveWorker(id, dir) {
   await loadMaster(); renderRekap();
 }
 async function viewRekap() {
-  const f = F.rekap;
+  const f = F.rekap; syncPreset(f);
   $('#view').innerHTML = '<p class="muted">Memuat…</p>';
   await loadPayments();
   $('#view').innerHTML = `<div class="bar">
-    <label>Dari <input type="date" id="r-from" value="${f.from}"></label><label>Sampai <input type="date" id="r-to" value="${f.to}"></label>
+    ${periodBar(f, 'r')}
     <select id="r-w"><option value="">Semua teknisi/korlap</option>${S.workers.map(w => `<option value="${w.id}">${esc(w.nama)}</option>`).join('')}</select></div>
   <div class="muted" style="margin-bottom:8px">Kartu hanya menampilkan orderan yang sudah lunas dan belum disetor. Setelah klik Simpan di kartu teknisi, omset kartu itu kembali 0 dan komisi 5% di kartu korlap dari orderan tersebut juga di-reset (nilainya pindah ke "Setoran Sebelumnya" korlap sampai dibayar). Positif = pekerja harus setor ke Kurasin, negatif = Kurasin harus bayar. Urutan kartu bisa digeser dengan tombol ↑ ↓.</div>
   <div class="cards c3" id="r-cards"></div><div id="r-people"></div>`;
   $('#r-w').value = f.worker;
-  $('#r-from').onchange = e => { f.from = e.target.value; renderRekap(); };
-  $('#r-to').onchange = e => { f.to = e.target.value; renderRekap(); };
+  bindPeriod(f, 'r', renderRekap);
   $('#r-w').onchange = e => { f.worker = e.target.value; renderRekap(); };
   $('#r-people').onclick = run(async e => {
     const b = e.target.closest('[data-act]'); if (!b) return;
@@ -881,44 +881,53 @@ function renderRekap() {
 }
 
 /* ===== FILTER PERIODE & PERBANDINGAN (dipakai Laporan & Pemasaran) ===== */
-const PRESETS = [['today', 'Hari ini'], ['yesterday', 'Kemarin'], ['month', 'Bulan ini'], ['lastmonth', 'Bulan lalu'], ['year', 'Tahun ini'], ['lastyear', 'Tahun lalu'], ['range', 'Rentang tanggal']];
+const PRESETS = [['max', 'Maksimal'], ['today', 'Hari ini'], ['yesterday', 'Kemarin'], ['7d', '7 Hari Terakhir'], ['30d', '30 Hari Terakhir'], ['month', 'Bulan Ini'], ['range', 'Rentang Tanggal']];
 const addDays = (iso, n) => { const d = new Date(iso + 'T00:00:00'); d.setDate(d.getDate() + n); return isoLocal(d); };
 const isoYMD = (y, m, d) => isoLocal(new Date(y, m, d));
+/* Maksimal = dari tanggal data paling awal sampai hari ini */
+function earliestDate() {
+  let m = '';
+  S.orders.forEach(o => { for (const d of [o.tgl_order, o.tgl_selesai]) if (d && (!m || d < m)) m = d; });
+  return m || monthStart();
+}
 function presetRange(p) {
   const t = today(), d = new Date(t + 'T00:00:00'), y = d.getFullYear(), m = d.getMonth();
   switch (p) {
+    case 'max': return [earliestDate(), t];
     case 'today': return [t, t];
     case 'yesterday': { const k = addDays(t, -1); return [k, k]; }
+    case '7d': return [addDays(t, -6), t];
+    case '30d': return [addDays(t, -29), t];
     case 'month': return [isoYMD(y, m, 1), t];
-    case 'lastmonth': return [isoYMD(y, m - 1, 1), isoYMD(y, m, 0)];
-    case 'year': return [isoYMD(y, 0, 1), t];
-    case 'lastyear': return [isoYMD(y - 1, 0, 1), isoYMD(y - 1, 11, 31)];
   }
 }
-/* periode pembanding: hari vs hari, bulan vs bulan (tanggal yang sama), tahun vs tahun */
+/* periode pembanding: hari vs hari, 7 hari vs 7 hari, bulan vs bulan (tanggal yang sama) */
 function prevRange(p, from, to) {
   const t = today(), d = new Date(t + 'T00:00:00'), y = d.getFullYear(), m = d.getMonth(), dd = d.getDate();
+  if (p === 'max') return { from: '1900-01-01', to: '1900-01-01', label: '', none: true };
   if (p === 'today') { const k = addDays(t, -1); return { from: k, to: k, label: 'kemarin' }; }
   if (p === 'yesterday') { const k = addDays(from, -1); return { from: k, to: k, label: 'hari sebelumnya' }; }
   if (p === 'month') { const e = Math.min(dd, new Date(y, m, 0).getDate()); return { from: isoYMD(y, m - 1, 1), to: isoYMD(y, m - 1, e), label: `bulan lalu, tanggal 1–${e}` }; }
-  if (p === 'lastmonth') return { from: isoYMD(y, m - 2, 1), to: isoYMD(y, m - 1, 0), label: 'bulan sebelumnya' };
-  if (p === 'year') return { from: isoYMD(y - 1, 0, 1), to: isoYMD(y - 1, m, dd), label: 'tahun lalu, sampai tanggal yang sama' };
-  if (p === 'lastyear') return { from: isoYMD(y - 2, 0, 1), to: isoYMD(y - 2, 11, 31), label: 'tahun sebelumnya' };
   const len = Math.round((new Date(to + 'T00:00:00') - new Date(from + 'T00:00:00')) / 864e5) + 1, e = addDays(from, -1);
-  return { from: addDays(e, -(len - 1)), to: e, label: `periode sebelumnya (${len} hari)` };
+  return { from: addDays(e, -(len - 1)), to: e, label: p === '7d' ? '7 hari sebelumnya' : p === '30d' ? '30 hari sebelumnya' : `periode sebelumnya (${len} hari)` };
 }
+/* open=true: "Maksimal" berarti tanpa batas tanggal (orderan & customer, termasuk jadwal ke depan) */
+const rangeOf = (f, p) => (f.open && p === 'max' ? ['', ''] : presetRange(p));
 const periodBar = (f, id) => `<label>Periode <select id="${id}-p">${PRESETS.map(([k, l]) => `<option value="${k}"${f.preset === k ? ' selected' : ''}>${l}</option>`).join('')}</select></label>
   <span class="rng" id="${id}-r"${f.preset === 'range' ? '' : ' hidden'}><label>Dari <input type="date" id="${id}-from" value="${f.from}"></label><label>Sampai <input type="date" id="${id}-to" value="${f.to}"></label></span>`;
 function bindPeriod(f, id, reload) {
   $(`#${id}-p`).onchange = e => {
     f.preset = e.target.value;
-    if (f.preset !== 'range') { [f.from, f.to] = presetRange(f.preset); $(`#${id}-from`).value = f.from; $(`#${id}-to`).value = f.to; }
+    if (f.preset !== 'range') { [f.from, f.to] = rangeOf(f, f.preset); $(`#${id}-from`).value = f.from; $(`#${id}-to`).value = f.to; }
     $(`#${id}-r`).hidden = f.preset !== 'range';
     reload();
   };
   $(`#${id}-from`).onchange = e => { f.from = e.target.value; reload(); };
   $(`#${id}-to`).onchange = e => { f.to = e.target.value; reload(); };
 }
+/* sinkronkan rentang dengan preset saat tab dibuka (hari ini bisa sudah berganti) */
+function syncPreset(f) { if (f.preset !== 'range') [f.from, f.to] = rangeOf(f, f.preset); }
+let CMP_ON = true;
 function dlPct(cur, prev) {
   if (cur == null || prev == null) return '<span class="dl">–</span>';
   if (cur === prev) return '<span class="dl">0%</span>';
@@ -926,14 +935,15 @@ function dlPct(cur, prev) {
   const pc = Math.abs((cur - prev) / Math.abs(prev) * 100);
   return `<span class="dl ${cur > prev ? 'up' : 'dn'}">${cur > prev ? '▲' : '▼'} ${pc >= 100 ? Math.round(pc) : pc.toFixed(1).replace('.0', '')}%</span>`;
 }
-const cmpCard = (label, valHtml, cur, prev, fmt) => `<div class="card"><small>${label}</small><b>${valHtml}</b><div class="dlrow">${dlPct(cur, prev)}<span class="dlv">vs ${prev == null ? '–' : fmt(prev)}</span></div></div>`;
-const cmpNote = pv => `<div class="muted cmpnote">Perbandingan (▲ hijau naik, ▼ merah turun) dengan <b>${pv.label}</b>: ${fmtD(pv.from)}${pv.from !== pv.to ? ' – ' + fmtD(pv.to) : ''}</div>`;
+const cmpCard = (label, valHtml, cur, prev, fmt) => `<div class="card"><small>${label}</small><b>${valHtml}</b>${CMP_ON ? `<div class="dlrow">${dlPct(cur, prev)}<span class="dlv">vs ${prev == null ? '–' : fmt(prev)}</span></div>` : ''}</div>`;
+const cmpNote = pv => pv.none ? '<div class="muted cmpnote">Periode Maksimal: semua data, tanpa perbandingan.</div>' : `<div class="muted cmpnote">Perbandingan (▲ hijau naik, ▼ merah turun) dengan <b>${pv.label}</b>: ${fmtD(pv.from)}${pv.from !== pv.to ? ' – ' + fmtD(pv.to) : ''}</div>`;
 
 /* ===== PEMASARAN (Meta Ads) ===== */
 async function loadAds() {
   const f = F.mkt, pv = prevRange(f.preset, f.from, f.to); f.prev = pv;
   const q = (a, b) => fetchAll(() => sb.from('ad_daily').select('*').gte('tanggal', a).lte('tanggal', b).order('tanggal', { ascending: false }).order('id'));
-  [S.ads, S.adsPrev] = await Promise.all([q(f.from, f.to), q(pv.from, pv.to)]);
+  [S.ads, S.adsPrev] = await Promise.all([q(f.preset === 'max' ? '1970-01-01' : f.from, f.to), pv.none ? [] : q(pv.from, pv.to)]);
+  if (f.preset === 'max' && S.ads.length) f.from = S.ads.reduce((m, a) => (a.tanggal < m ? a.tanggal : m), f.from);
 }
 function adForm(x) {
   openModal(`<h3>${x ? 'Edit' : 'Catat'} Iklan Harian — Meta Ads</h3><div class="form">
@@ -962,7 +972,7 @@ function adForm(x) {
 }
 async function viewPemasaran() {
   const f = F.mkt;
-  [f.from, f.to] = f.preset === 'range' ? [f.from, f.to] : presetRange(f.preset);
+  syncPreset(f);
   $('#view').innerHTML = `<div class="bar">${periodBar(f, 'm')}<span style="flex:1"></span><button class="pri" id="m-add">+ Catat iklan hari ini</button></div><div id="m-body"><p class="muted">Memuat…</p></div>`;
   const reload = run(async () => { if (!f.from || !f.to || f.from > f.to) throw new Error('Rentang tanggal tidak valid'); await loadAds(); renderPemasaran(); });
   bindPeriod(f, 'm', reload);
@@ -989,6 +999,7 @@ function mktCalc(from, to, ads) {
 }
 function renderPemasaran() {
   const f = F.mkt, ads = S.ads, pv = f.prev;
+  CMP_ON = !pv.none;
   const c = mktCalc(f.from, f.to, ads), p = mktCalc(pv.from, pv.to, S.adsPrev || []);
   const R = v => (v == null ? '–' : rp(Math.round(v))), P = v => (v == null ? '–' : (v * 100).toFixed(1).replace('.0', '') + '%'), X = v => (v == null ? '–' : v.toFixed(1).replace('.0', '') + '×'), N = v => Number(v).toLocaleString('id-ID');
   const bk = buckets(f.from, f.to), vb = {}, vk = {}; bk.keys.forEach(k => { vb[k] = 0; vk[k] = 0; });
@@ -1026,7 +1037,9 @@ async function loadExpenses() {
   const f = F.lap, pv = prevRange(f.preset, f.from, f.to); f.prev = pv;
   const ex = (a, b) => fetchAll(() => sb.from('expenses').select('*').gte('tanggal', a).lte('tanggal', b).order('tanggal').order('created_at'));
   const ad = (a, b) => fetchAll(() => sb.from('ad_daily').select('*').gte('tanggal', a).lte('tanggal', b).order('tanggal').order('id'));
-  [S.expenses, S.adsLap, S.expensesPrev, S.adsLapPrev] = await Promise.all([ex(f.from, f.to), ad(f.from, f.to), ex(pv.from, pv.to), ad(pv.from, pv.to)]);
+  const lo = f.preset === 'max' ? '1970-01-01' : f.from, none = pv.none;
+  [S.expenses, S.adsLap, S.expensesPrev, S.adsLapPrev] = await Promise.all([ex(lo, f.to), ad(lo, f.to), none ? [] : ex(pv.from, pv.to), none ? [] : ad(pv.from, pv.to)]);
+  if (f.preset === 'max') f.from = [...S.expenses.map(e => e.tanggal), ...S.adsLap.map(a => a.tanggal), f.from].reduce((m, d) => (d < m ? d : m));
 }
 function buckets(from, to) {
   const days = Math.round((new Date(to + 'T00:00:00') - new Date(from + 'T00:00:00')) / 864e5) + 1;
@@ -1070,7 +1083,7 @@ function expenseForm(x) {
 }
 async function viewLaporan() {
   const f = F.lap;
-  if (f.preset !== 'range') [f.from, f.to] = presetRange(f.preset);
+  syncPreset(f);
   $('#view').innerHTML = `<div class="bar">${periodBar(f, 'l')}</div><div id="l-body"><p class="muted">Memuat…</p></div>`;
   const reload = run(async () => { if (!f.from || !f.to || f.from > f.to) throw new Error('Rentang tanggal tidak valid'); await loadExpenses(); renderLaporan(); });
   bindPeriod(f, 'l', reload);
@@ -1097,6 +1110,7 @@ function lapCalc(from, to, ex, ads) {
 }
 function renderLaporan() {
   const f = F.lap, ex = S.expenses, pv = f.prev, adsL = S.adsLap || [];
+  CMP_ON = !pv.none;
   const c = lapCalc(f.from, f.to, ex, adsL), p = lapCalc(pv.from, pv.to, S.expensesPrev || [], S.adsLapPrev || []);
   const os = c.os, cls = v => (v < 0 ? 'neg' : 'pos'), N = v => Number(v).toLocaleString('id-ID');
   /* grafik laba bersih: laba order (bagian Kurasin) - pembelian - biaya, per hari / per bulan */

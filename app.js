@@ -1122,7 +1122,7 @@ function renderLaporan() {
   const grp = {}; c.biayaRows.forEach(e => { const k = e.keterangan || '-'; grp[k] = (grp[k] || 0) + num(e.nominal); });
   if (c.iklan) grp['Iklan Meta Ads (dari tab Pemasaran)'] = c.iklan;
   /* tabel laba rugi dengan kolom pembanding */
-  const row = (label, cur, prv, o = {}) => `<tr class="${o.sub ? 'sub' : ''}${o.tot ? ' tot' : ''}"><td>${label}${o.note ? `<div class="muted">${o.note}</div>` : ''}</td><td class="r nw ${o.cls ? cls(cur) : ''}">${rp(o.neg ? -cur : cur)}</td><td class="r nw muted">${prv == null ? '' : rp(o.neg ? -prv : prv)}</td><td class="r nw">${prv == null ? '' : dlPct(cur, prv)}</td></tr>`;
+  const row = (label, cur, prv, o = {}) => `<tr class="${o.sub ? 'sub' : ''}${o.tot ? ' tot' : ''}"><td>${label}${o.note ? `<div class="muted">${o.note}</div>` : ''}</td><td class="r nw ${o.cls ? cls(cur) : ''}">${rp(o.neg ? -cur : cur)}</td></tr>`;
   $('#l-body').innerHTML = `
   ${cmpNote(pv)}
   <div class="cards cmp">
@@ -1142,7 +1142,7 @@ function renderLaporan() {
   </div>
   <div class="muted" style="margin-top:6px">Keuntungan item = bagian Kurasin dari tiap orderan, dibagi ke item sesuai porsi harganya. Pelanggan terbaik diurutkan dari total tagihan (omset).</div>
   <h3>Laporan laba rugi <span class="muted" style="font-weight:400">${fmtD(f.from)} – ${fmtD(f.to)}</span></h3>
-  <div class="tw"><table class="pl"><thead><tr><th></th><th class="r">Periode ini</th><th class="r">${esc(pv.label)}</th><th class="r">Perubahan</th></tr></thead><tbody>
+  <div class="tw"><table class="pl"><tbody>
     ${row('Penjualan', c.penjualan, p.penjualan, { note: `${c.n} orderan selesai, setelah diskon, tanpa tip` })}
     ${row('Pembelian', c.pembelian, p.pembelian, { neg: 1 })}
     ${row('Modal', c.modal, p.modal, { neg: 1 })}
@@ -1150,7 +1150,7 @@ function renderLaporan() {
     ${row('Komisi korlap', c.komisi, p.komisi, { neg: 1, sub: 1 })}
     ${row('Laba Kotor', c.kotor, p.kotor, { tot: 1, cls: 1 })}
     ${row('Biaya-biaya', c.biaya, p.biaya, { neg: 1 })}
-    ${Object.entries(grp).map(([k, v]) => `<tr class="sub"><td>${esc(k)}</td><td class="r nw">${rp(-v)}</td><td></td><td></td></tr>`).join('')}
+    ${Object.entries(grp).map(([k, v]) => `<tr class="sub"><td>${esc(k)}</td><td class="r nw">${rp(-v)}</td></tr>`).join('')}
     ${row('Laba Bersih', c.bersih, p.bersih, { tot: 1, cls: 1 })}
   </tbody></table></div>
   <div class="bar" style="margin-top:20px"><h3 style="margin:0;flex:1">Input biaya &amp; pembelian</h3><button class="pri" data-act="add">+ Tambah</button></div>

@@ -131,7 +131,7 @@ async function reloadOrders() {
   if (TAB === 'orders') renderOrderList(); else if (TAB === 'rekap') renderRekap();
 }
 
-const TABS = [['orders', 'Orderan'], ['customers', 'Customer'], ['rekap', 'Rekap Setoran'], ['laporan', 'Laporan'], ['pemasaran', 'Pemasaran'], ['thr', 'THR'], ['master', 'Master & Pengaturan']];
+const TABS = [['orders', '📋 Orderan'], ['customers', '👥 Customer'], ['rekap', '💰 Rekap Setoran'], ['laporan', '📊 Laporan'], ['pemasaran', '📣 Pemasaran'], ['thr', '🎁 THR'], ['master', '⚙️ Master & Pengaturan']];
 async function go(t) {
   TAB = t;
   $$('#tabs button').forEach(b => b.classList.toggle('on', b.dataset.t === t));
@@ -276,7 +276,7 @@ function renderOrderList() {
     return `<tr class="${o.status}">
       <td>${o.status === 'cancel' ? '' : `<input type="checkbox" data-sel="${o.id}" ${SEL.has(o.id) ? 'checked' : ''}>`}</td>
       <td class="nw">${fmtD(o.tgl_order)}${late}</td>
-      <td><b>${esc(o.nama)}</b><br><span class="muted">${esc(dispWA(o.wa))}</span></td>
+      <td><b>${esc(o.nama)}</b><br><span class="muted">${esc(dispWA(o.wa))}</span> <a class="wab" href="${waBizLink(o.wa)}" ${/android/i.test(navigator.userAgent) ? '' : 'target="_blank" rel="noopener"'} title="Chat WhatsApp Business ke ${esc(dispWA(o.wa))}" aria-label="Chat WhatsApp"><svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><path fill="#fff" d="M12 3.5a8.5 8.5 0 0 0-7.3 12.8L3.5 20.5l4.3-1.1A8.5 8.5 0 1 0 12 3.5zm4.6 11.9c-.2.6-1.2 1.1-1.7 1.2-.4.1-1 .1-1.6-.1-.4-.1-.9-.3-1.5-.6-2.6-1.1-4.2-3.7-4.4-3.9-.1-.2-1-1.3-1-2.5s.6-1.8.9-2.1c.2-.2.5-.3.7-.3h.5c.2 0 .4 0 .6.5l.8 1.9c.1.1.1.3 0 .4l-.3.5-.4.4c-.1.1-.2.3-.1.5.5.8 1.1 1.5 1.9 2 .6.4 1.1.6 1.4.7.2.1.4.1.5-.1l.7-.9c.2-.2.3-.2.5-.1l1.8.9c.2.1.3.2.4.3.1.2.1.8-.1 1.4z"/></svg></a></td>
       <td>${esc(wil)}${addr ? `<div class="muted oaddr">${addr}</div>` : ''}${o.note ? `<div class="muted">📝 ${esc(o.note)}</div>` : ''}</td>
       <td><span class="badge ${o.status}">${ST[o.status] || o.status}</span>${belum}</td>
       <td>${esc(wname(o.worker_id))}</td>
@@ -899,8 +899,8 @@ function renderRekap() {
   const piutang = sumBy(stats.filter(x => x.akhir > 0), x => x.akhir), hutang = -sumBy(stats.filter(x => x.akhir < 0), x => x.akhir);
   const sel = piutang - hutang;
   $('#r-cards').innerHTML = [
-    ['Orderan belum disetor', sumBy(stats, x => x.own.length), ''], ['Omset', rp(sumBy(stats, x => x.omset)), ''], ['Bagian Kurasin', rp(sumBy(stats, x => x.owner)), ''],
-    ['Piutang', rp(piutang), ''], ['Hutang', rp(hutang), ''], ['Selisih', rp(sel), sel < 0 ? 'neg' : sel > 0 ? 'pos' : '']
+    ['📦 Orderan belum disetor', sumBy(stats, x => x.own.length), ''], ['💵 Omset', rp(sumBy(stats, x => x.omset)), ''], ['🏢 Bagian Kurasin', rp(sumBy(stats, x => x.owner)), ''],
+    ['⬇️ Piutang', rp(piutang), ''], ['⬆️ Hutang', rp(hutang), ''], ['⚖️ Selisih', rp(sel), sel < 0 ? 'neg' : sel > 0 ? 'pos' : '']
   ].map(([a, b, c]) => `<div class="card"><small>${a}</small><b class="${c}">${b}</b></div>`).join('');
   const sec = (title, role) => { const l = stats.filter(x => x.w.role === role); return l.length ? `<h3>${title}</h3><div class="pgrid">${l.map((x, i) => rekapCard(x, f.worker ? 0 : i, f.worker ? 1 : l.length)).join('')}</div>` : ''; };
   $('#r-people').innerHTML = (sec('Rekap Korlap', 'korlap') + sec('Rekap Teknisi', 'teknisi')) || '<p class="muted">Belum ada teknisi/korlap. Tambahkan di menu Master & Pengaturan.</p>';
@@ -1035,15 +1035,15 @@ function renderPemasaran() {
   $('#m-body').innerHTML = `
   ${cmpNote(pv)}
   <div class="cards c3">
-    ${cmpCard('Biaya iklan', rp(c.biaya), c.biaya, p.biaya, rp)}
-    ${cmpCard('Kontak masuk', N(c.kontak), c.kontak, p.kontak, N)}
-    ${cmpCard('Biaya per kontak', R(c.cpl), c.cpl, p.cpl, R)}
-    ${cmpCard('Order dari Meta (lunas)', N(c.n), c.n, p.n, N)}
-    ${cmpCard('Kontak → order', P(c.conv), c.conv, p.conv, P)}
-    ${cmpCard('Biaya per order', R(c.cac), c.cac, p.cac, R)}
-    ${cmpCard('Omset dari Meta (selesai &amp; lunas)', rp(c.omset), c.omset, p.omset, rp)}
-    ${cmpCard('ROAS (omset ÷ biaya iklan)', X(c.roas), c.roas, p.roas, X)}
-    ${cmpCard('Bagian Kurasin − biaya iklan', `<span class="${c.labaIklan < 0 ? 'neg' : 'pos'}">${rp(c.labaIklan)}</span>`, c.labaIklan, p.labaIklan, rp)}
+    ${cmpCard('💸 Biaya iklan', rp(c.biaya), c.biaya, p.biaya, rp)}
+    ${cmpCard('💬 Kontak masuk', N(c.kontak), c.kontak, p.kontak, N)}
+    ${cmpCard('🎯 Biaya per kontak', R(c.cpl), c.cpl, p.cpl, R)}
+    ${cmpCard('🛒 Order dari Meta (lunas)', N(c.n), c.n, p.n, N)}
+    ${cmpCard('🔄 Kontak → order', P(c.conv), c.conv, p.conv, P)}
+    ${cmpCard('🧮 Biaya per order', R(c.cac), c.cac, p.cac, R)}
+    ${cmpCard('💵 Omset dari Meta (selesai &amp; lunas)', rp(c.omset), c.omset, p.omset, rp)}
+    ${cmpCard('🚀 ROAS (omset ÷ biaya iklan)', X(c.roas), c.roas, p.roas, X)}
+    ${cmpCard('📈 Bagian Kurasin − biaya iklan', `<span class="${c.labaIklan < 0 ? 'neg' : 'pos'}">${rp(c.labaIklan)}</span>`, c.labaIklan, p.labaIklan, rp)}
   </div>
   <div class="cols2">
     <div><h3>Biaya iklan <span class="muted" style="font-weight:400">per ${bk.monthly ? 'bulan' : 'hari'}</span></h3><div class="card">${netChart(ser(vb))}</div></div>
@@ -1166,11 +1166,12 @@ function renderLaporan() {
   $('#l-body').innerHTML = `
   ${cmpNote(pv)}
   <div class="cards cmp">
-    ${cmpCard('Jumlah orderan (selesai)', N(c.n), c.n, p.n, N)}
-    ${cmpCard('Penjualan', rp(c.penjualan), c.penjualan, p.penjualan, rp)}
-    ${cmpCard('Modal (teknisi/korlap + komisi)', rp(c.modal), c.modal, p.modal, rp)}
-    ${cmpCard('Pembelian + Biaya', rp(c.pembelian + c.biaya), c.pembelian + c.biaya, p.pembelian + p.biaya, rp)}
-    ${cmpCard('Laba Bersih', `<span class="${cls(c.bersih)}">${rp(c.bersih)}</span>`, c.bersih, p.bersih, rp)}
+    ${cmpCard('🧾 Jumlah orderan (selesai)', N(c.n), c.n, p.n, N)}
+    ${cmpCard('💵 Penjualan', rp(c.penjualan), c.penjualan, p.penjualan, rp)}
+    ${cmpCard('🛠 Modal (teknisi/korlap + komisi)', rp(c.modal), c.modal, p.modal, rp)}
+    ${cmpCard('📈 Laba Kotor', `<span class="${cls(c.kotor)}">${rp(c.kotor)}</span>`, c.kotor, p.kotor, rp)}
+    ${cmpCard('💸 Pembelian + Biaya', rp(c.pembelian + c.biaya), c.pembelian + c.biaya, p.pembelian + p.biaya, rp)}
+    ${cmpCard('🏆 Laba Bersih', `<span class="${cls(c.bersih)}">${rp(c.bersih)}</span>`, c.bersih, p.bersih, rp)}
   </div>
   <h3>Grafik laba bersih <span class="muted" style="font-weight:400">per ${bk.monthly ? 'bulan' : 'hari'}</span></h3>
   <div class="card">${netChart(series)}</div>
@@ -1207,13 +1208,15 @@ async function viewThr() {
   if (error) throw error;
   const rate = num(S.settings.thr_per_hari);
   const list = S.workers.filter(w => w.aktif || num(w.thr_awal) > 0 || days.some(d => d.worker_id === w.id)).map(w => { const n = days.filter(d => d.worker_id === w.id).length; return { w, n, tot: num(w.thr_awal) + n * rate }; });
-  $('#view').innerHTML = `<div class="muted" style="margin-bottom:8px">Setiap tanggal kerja (dari orderan yang diselesaikan) dihitung ${rp(rate)} per orang, satu kali per tanggal, siapa pun customernya. Nominal sebelum pakai aplikasi diisi di kolom "Terkumpul awal".</div>
+  const sumTot = list.reduce((a, x) => a + x.tot, 0), sumAwal = list.reduce((a, x) => a + num(x.w.thr_awal), 0), sumHari = list.reduce((a, x) => a + x.n, 0);
+  $('#view').innerHTML = `<div class="cards cmp"><div class="card"><small>🎁 Total THR semua teknisi &amp; korlap</small><b>${rp(sumTot)}</b></div><div class="card"><small>📅 Total hari kerja</small><b>${sumHari}</b></div><div class="card"><small>🧮 Dari hari kerja</small><b>${rp(sumHari * rate)}</b></div><div class="card"><small>🏦 Terkumpul awal</small><b>${rp(sumAwal)}</b></div></div>
+  <div class="muted" style="margin-bottom:8px">Setiap tanggal kerja (dari orderan yang diselesaikan) dihitung ${rp(rate)} per orang, satu kali per tanggal, siapa pun customernya. Nominal sebelum pakai aplikasi diisi di kolom "Terkumpul awal".</div>
   <div class="tw"><table><thead><tr><th>Nama</th><th>Peran</th><th>Terkumpul awal (sebelum aplikasi)</th><th class="r">Hari kerja</th><th class="r">Dari hari kerja</th><th class="r">Total THR</th><th></th></tr></thead><tbody id="thr-main">
   ${list.map(({ w, n, tot }) => `<tr data-id="${w.id}"><td><b>${esc(w.nama)}</b></td><td>${w.role}</td>
     <td class="nw"><input type="number" min="0" style="width:120px" value="${num(w.thr_awal)}" data-k="awal"> <button data-act="awal">Simpan</button></td>
     <td class="r">${n}</td><td class="r">${rp(n * rate)}</td><td class="r"><b>${rp(tot)}</b></td>
     <td class="nw"><button data-act="days">Tanggal</button> <button class="pri" data-act="pay" ${tot > 0 ? '' : 'disabled'}>Bayar THR</button></td></tr>`).join('') || '<tr><td colspan="7" class="muted">Belum ada teknisi/korlap — tambah di menu Master</td></tr>'}
-  </tbody></table></div>
+  </tbody><tfoot><tr class="tot"><td colspan="3"><b>Total</b></td><td class="r"><b>${sumHari}</b></td><td class="r"><b>${rp(sumHari * rate)}</b></td><td class="r"><b>${rp(sumTot)}</b></td><td></td></tr></tfoot></table></div>
   <h4>Riwayat pembayaran THR</h4><div class="tw"><table><thead><tr><th>Tanggal</th><th>Nama</th><th class="r">Hari kerja</th><th class="r">Jumlah</th><th></th></tr></thead><tbody id="thr-hist">
   ${pays.map(p => `<tr data-pid="${p.id}"><td>${fmtD(p.tgl_bayar)}</td><td>${esc(p.nama)}</td><td class="r">${p.hari}</td><td class="r">${rp(p.jumlah)}</td><td class="nw"><button data-act="pedit">✎ Edit</button> <button class="x" data-act="pdel">🗑 Hapus</button></td></tr>`).join('') || '<tr><td colspan="5" class="muted">Belum ada pembayaran</td></tr>'}</tbody></table></div>`;
   $('#thr-main').onclick = run(async e => {

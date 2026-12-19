@@ -285,7 +285,7 @@ function lunasForm(o) {
   $('#ln-ok').onclick = run(async () => {
     const { error } = await sb.from('orders').update({ cust_lunas: true, cust_tgl_lunas: $('#ln-d').value || today(), diterima_oleh: $('#ln-m').value }).eq('id', o.id);
     if (error) throw error;
-    await syncCustomer({ ...o, cust_lunas: true }, num(o.total));
+    await syncCustomer({ ...o, cust_lunas: true }, num(o.total) - num(o.tip));
     closeModal(); await reloadOrders(); toast('Ditandai lunas'); showReceipt(o.id);
   });
 }
@@ -543,7 +543,7 @@ async function saveFinish(o, thenReceipt) {
   const t = await sb.from('thr_days').upsert({ worker_id: r.w.id, tanggal: row.tgl_selesai }, { onConflict: 'worker_id,tanggal', ignoreDuplicates: true });
   if (t.error) throw t.error;
   if (o.status === 'selesai' && o.worker_id && (o.worker_id !== row.worker_id || o.tgl_selesai !== row.tgl_selesai)) await cleanThrDay(o.worker_id, o.tgl_selesai, o.id);
-  if (lunas) await syncCustomer(data, c.total);
+  if (lunas) await syncCustomer(data, c.total - num(c.tip));
   else if (data.counted_value != null) { await uncountCustomer(data); const u = await sb.from('orders').update({ counted_value: null }).eq('id', data.id); if (u.error) throw u.error; }
   closeModal(); await reloadOrders(); toast(lunas ? 'Tersimpan' : 'Tersimpan — belum lunas, belum masuk customer & rekap');
   if (thenReceipt) showReceipt(data.id);
@@ -773,7 +773,7 @@ function personStats(w) {
   const own = per.filter(o => o.worker_id === id);
   return {
     w, per, own, open, pays, last: pays[pays.length - 1], sebelum, periode, akhir: sebelum + periode,
-    omset: sumBy(own, o => num(o.total)), tip: sumBy(own, o => num(o.tip)), bagian: sumBy(own, o => num(o.bagian_pelaksana) - num(o.tip)),
+    omset: sumBy(own, o => num(o.total) - num(o.tip)), tip: sumBy(own, o => num(o.tip)), bagian: sumBy(own, o => num(o.bagian_pelaksana) - num(o.tip)),
     diskon: sumBy(own, o => num(o.diskon)), owner: sumBy(own, o => num(o.bagian_owner)),
     cash: sumBy(own.filter(o => o.diterima_oleh !== 'owner'), o => num(o.total)), transfer: sumBy(own.filter(o => o.diterima_oleh === 'owner'), o => num(o.total)),
     komisi: sumBy(per.filter(o => o.korlap_id === id), o => num(o.komisi_korlap))
@@ -1115,7 +1115,7 @@ function renderLaporan() {
       it.qty += num(i.qty); it.omset += rev; if (std > 0) it.laba += num(o.bagian_owner) * rev / std;
     });
     const cu = custs[o.wa] || (custs[o.wa] = { name: o.nama, n: 0, omset: 0, last: '' });
-    cu.n++; cu.omset += num(o.total); if (o.tgl_selesai >= cu.last) { cu.last = o.tgl_selesai; cu.name = o.nama; }
+    cu.n++; cu.omset += num(o.total) - num(o.tip); if (o.tgl_selesai >= cu.last) { cu.last = o.tgl_selesai; cu.name = o.nama; }
   });
   const top = (obj, key) => Object.values(obj).sort((a, b) => b[key] - a[key]).slice(0, 5);
   const rank = (title, rows, fmt, sub) => `<div class="card"><h4 style="margin:0 0 10px">${title}</h4>${rows.length ? `<ol class="rank">${rows.map((r, i) => `<li><span class="rk">${i + 1}</span><span class="rn">${esc(r.name)}<small class="muted">${sub(r)}</small></span><b>${fmt(r)}</b></li>`).join('')}</ol>` : '<p class="muted">Belum ada data</p>'}</div>`;

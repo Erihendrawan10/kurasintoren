@@ -123,7 +123,7 @@ async function loadMaster() {
   ]);
   for (const r of [st, w, sv]) if (r.error) throw r.error;
   S.settings = st.data; S.workers = w.data; S.services = sv.data;
-  $('#brand').textContent = S.settings.nama_usaha || 'Order & Setoran';
+  $('#brand').textContent = 'Kurasin Toren Indonesia';
 }
 async function reloadOrders() {
   S.orders = await fetchAll(() => sb.from('orders').select('*').order('tgl_order', { ascending: false }).order('created_at', { ascending: false }).order('id'));
@@ -195,14 +195,16 @@ function filteredOrders(skipStatus) {
 async function viewOrders() {
   const f = F.orders; f.open = true; syncPreset(f);
   $('#view').innerHTML = `
-  <div class="toolbar">
-    <button class="pri" id="o-new">＋ Orderan Baru</button>
-    <input type="search" id="o-q" placeholder="Cari nama / WA / alamat" value="${esc(f.q)}">
+  <div class="pagehead"><h2>Orderan</h2><div class="pbtn"><button class="pri" id="o-new">＋ Orderan Baru</button></div></div>
+  <div class="panel">
+    <div class="fgrid">
+      <div class="fld grow"><span>Cari</span><input type="search" id="o-q" placeholder="Nama / WA / alamat" value="${esc(f.q)}"></div>
+      ${periodBar(f, 'o')}
+      <div class="fld"><span>Pelaksana</span><select id="o-w"><option value="">Semua</option>${S.workers.map(w => `<option value="${w.id}">${esc(w.nama)} (${w.role === 'korlap' ? 'korlap' : 'teknisi'})</option>`).join('')}</select></div>
+    </div>
+    <div class="chips" id="o-chips"></div>
   </div>
-  <div class="bar">${periodBar(f, 'o')}
-    <label>Pelaksana <select id="o-w"><option value="">Semua</option>${S.workers.map(w => `<option value="${w.id}">${esc(w.nama)} (${w.role === 'korlap' ? 'korlap' : 'teknisi'})</option>`).join('')}</select></label></div>
-  <div class="chips" id="o-chips"></div>
-  <div class="bar">
+  <div class="listbar">
     <button id="o-copy">📋 Salin untuk spreadsheet</button>
     <label class="chk"><input type="checkbox" id="o-hdr"> dengan header</label>
     <span id="o-info" class="muted"></span>
@@ -243,12 +245,25 @@ async function viewOrders() {
   renderOrderList();
 }
 function updOInfo() { const l = filteredOrders(); $('#o-info').textContent = `${l.length} orderan${l.length > 300 ? ' (tampil 300 teratas)' : ''} · ${[...SEL].filter(id => l.some(o => o.id === id)).length} dipilih`; }
+const menu = items => `<div class="mn"><button class="ib" data-menu title="Aksi lainnya" aria-label="Aksi lainnya">⋯</button><div class="ml" hidden>${items}</div></div>`;
 function orderActions(o) {
   const b = (act, label, cls = '') => `<button class="${cls}" data-act="${act}" data-id="${o.id}">${label}</button>`;
-  if (o.status === 'baru') return b('done', '✔ Done', 'pri') + b('resched', '📅 Reschedule') + b('edit', '✎ Edit') + b('cancel', '✖ Cancel', 'warn') + b('del', '🗑 Hapus', 'x');
-  if (o.status === 'selesai') return (o.cust_lunas === false ? b('lunas', '💰 Lunas', 'pri') : '') + b('kw', '🧾 Kwitansi', o.cust_lunas === false ? '' : 'pri') + b('finish', '✎ Ubah pengerjaan') + b('edit', '✎ Edit') + b('del', '🗑 Hapus', 'x');
-  return b('reopen', '↺ Aktifkan lagi', 'pri') + b('edit', '✎ Edit') + b('del', '🗑 Hapus', 'x');
+  if (o.status === 'baru') return b('done', '✔ Done', 'pri') + menu(b('resched', '📅 Reschedule') + b('edit', '✎ Edit') + b('cancel', '✖ Cancel', 'warn') + b('del', '🗑 Hapus', 'x'));
+  if (o.status === 'selesai') {
+    const belum = o.cust_lunas === false;
+    return (belum ? b('lunas', '💰 Lunas', 'pri') : b('kw', '🧾 Kwitansi', 'pri')) + menu((belum ? b('kw', '🧾 Kwitansi') : '') + b('finish', '✎ Ubah pengerjaan') + b('edit', '✎ Edit') + b('del', '🗑 Hapus', 'x'));
+  }
+  return b('reopen', '↺ Aktifkan lagi', 'pri') + menu(b('edit', '✎ Edit') + b('del', '🗑 Hapus', 'x'));
 }
+/* menu aksi (⋯): posisi fixed supaya tidak terpotong tabel */
+document.addEventListener('click', e => {
+  const t = e.target.closest('[data-menu]');
+  $$('.ml').forEach(m => { if (!t || m.previousElementSibling !== t) m.hidden = true; });
+  if (!t) return;
+  const m = t.nextElementSibling; m.hidden = !m.hidden;
+  if (!m.hidden) { const r = t.getBoundingClientRect(); m.style.top = Math.max(8, Math.min(r.bottom + 4, innerHeight - m.offsetHeight - 8)) + 'px'; m.style.left = Math.max(8, r.right - m.offsetWidth) + 'px'; }
+});
+window.addEventListener('scroll', () => $$('.ml').forEach(m => (m.hidden = true)), true);
 function renderOrderList() {
   const base = filteredOrders(true), l = filteredOrders(), cnt = k => base.filter(o => o.status === k).length;
   $('#o-chips').innerHTML = [['', 'Semua', base.length], ['baru', 'Menunggu', cnt('baru')], ['selesai', 'Selesai', cnt('selesai')], ['cancel', 'Cancel', cnt('cancel')]]
@@ -635,14 +650,15 @@ function showReceipt(id) {
 /* ===== CUSTOMER ===== */
 async function viewCustomers() {
   const f = F.cust; f.open = true; syncPreset(f);
-  $('#view').innerHTML = `<div class="toolbar">
-    <input type="search" id="c-q" placeholder="Cari nama / WA / kecamatan" value="${esc(f.q)}">
-  </div>
-  <div class="bar">${periodBar(f, 'c')}<span class="muted">berdasarkan tanggal order terakhir</span></div>
-  <div class="bar">
+  $('#view').innerHTML = `
+  <div class="pagehead"><h2>Customer</h2><div class="pbtn"><button class="pri" id="c-up">⬆ Upload data</button><button id="c-exp">⬇ Unduh CSV</button></div></div>
+  <div class="panel"><div class="fgrid">
+    <div class="fld grow"><span>Cari</span><input type="search" id="c-q" placeholder="Nama / WA / kecamatan" value="${esc(f.q)}"></div>
+    ${periodBar(f, 'c')}
+  </div><div class="muted" style="margin-top:8px">Periode mengikuti tanggal order terakhir customer.</div></div>
+  <div class="listbar">
     <button id="c-copy">📋 Salin untuk spreadsheet</button>
     <label class="chk"><input type="checkbox" id="c-hdr" checked> dengan header</label>
-    <button class="pri" id="c-up">⬆ Upload data customer</button><button id="c-exp">⬇ Unduh CSV</button>
     <span id="c-info" class="muted"></span>
   </div>
   <div class="tw"><table><thead><tr><th>Nama</th><th>WA</th><th>Alamat</th><th>Kecamatan / Kota</th><th class="r">Order</th><th class="r">Repeat</th><th class="r">Total value</th><th class="r">Value terakhir</th><th>Order terakhir</th><th>Note</th></tr></thead><tbody id="c-body"></tbody></table></div>`;
@@ -824,10 +840,13 @@ async function viewRekap() {
   const f = F.rekap; syncPreset(f);
   $('#view').innerHTML = '<p class="muted">Memuat…</p>';
   await loadPayments();
-  $('#view').innerHTML = `<div class="bar">
+  $('#view').innerHTML = `
+  <div class="pagehead"><h2>Rekap Setoran</h2></div>
+  <div class="panel"><div class="fgrid">
     ${periodBar(f, 'r')}
-    <select id="r-w"><option value="">Semua teknisi/korlap</option>${S.workers.map(w => `<option value="${w.id}">${esc(w.nama)}</option>`).join('')}</select></div>
-  <div class="muted" style="margin-bottom:8px">Kartu hanya menampilkan orderan yang sudah lunas dan belum disetor. Setelah klik Simpan di kartu teknisi, omset kartu itu kembali 0 dan komisi 5% di kartu korlap dari orderan tersebut juga di-reset (nilainya pindah ke "Setoran Sebelumnya" korlap sampai dibayar). Positif = pekerja harus setor ke Kurasin, negatif = Kurasin harus bayar. Urutan kartu bisa digeser dengan tombol ↑ ↓.</div>
+    <div class="fld"><span>Teknisi / korlap</span><select id="r-w"><option value="">Semua</option>${S.workers.map(w => `<option value="${w.id}">${esc(w.nama)}</option>`).join('')}</select></div>
+  </div></div>
+  <details class="info"><summary>ℹ Cara kerja rekap setoran</summary><p>Kartu hanya menampilkan orderan yang sudah lunas dan belum disetor. Setelah klik Simpan di kartu teknisi, omset kartu itu kembali 0 dan komisi 5% di kartu korlap dari orderan tersebut juga di-reset (nilainya pindah ke "Setoran Sebelumnya" korlap sampai dibayar). Positif = pekerja harus setor ke Kurasin, negatif = Kurasin harus bayar. Urutan kartu bisa digeser dengan tombol ↑ ↓.</p></details>
   <div class="cards c3" id="r-cards"></div><div id="r-people"></div>`;
   $('#r-w').value = f.worker;
   bindPeriod(f, 'r', renderRekap);
@@ -913,8 +932,8 @@ function prevRange(p, from, to) {
 }
 /* open=true: "Maksimal" berarti tanpa batas tanggal (orderan & customer, termasuk jadwal ke depan) */
 const rangeOf = (f, p) => (f.open && p === 'max' ? ['', ''] : presetRange(p));
-const periodBar = (f, id) => `<label>Periode <select id="${id}-p">${PRESETS.map(([k, l]) => `<option value="${k}"${f.preset === k ? ' selected' : ''}>${l}</option>`).join('')}</select></label>
-  <span class="rng" id="${id}-r"${f.preset === 'range' ? '' : ' hidden'}><label>Dari <input type="date" id="${id}-from" value="${f.from}"></label><label>Sampai <input type="date" id="${id}-to" value="${f.to}"></label></span>`;
+const periodBar = (f, id) => `<div class="fld"><span>Periode</span><select id="${id}-p">${PRESETS.map(([k, l]) => `<option value="${k}"${f.preset === k ? ' selected' : ''}>${l}</option>`).join('')}</select></div>
+  <span class="rng" id="${id}-r"${f.preset === 'range' ? '' : ' hidden'}><div class="fld"><span>Dari</span><input type="date" id="${id}-from" value="${f.from}"></div><div class="fld"><span>Sampai</span><input type="date" id="${id}-to" value="${f.to}"></div></span>`;
 function bindPeriod(f, id, reload) {
   $(`#${id}-p`).onchange = e => {
     f.preset = e.target.value;
@@ -973,7 +992,7 @@ function adForm(x) {
 async function viewPemasaran() {
   const f = F.mkt;
   syncPreset(f);
-  $('#view').innerHTML = `<div class="bar">${periodBar(f, 'm')}<span style="flex:1"></span><button class="pri" id="m-add">+ Catat iklan hari ini</button></div><div id="m-body"><p class="muted">Memuat…</p></div>`;
+  $('#view').innerHTML = `<div class="pagehead"><h2>Pemasaran <span class="muted" style="font-weight:400">Meta Ads</span></h2><div class="pbtn"><button class="pri" id="m-add">＋ Catat iklan</button></div></div><div class="panel"><div class="fgrid">${periodBar(f, 'm')}</div></div><div id="m-body"><p class="muted">Memuat…</p></div>`;
   const reload = run(async () => { if (!f.from || !f.to || f.from > f.to) throw new Error('Rentang tanggal tidak valid'); await loadAds(); renderPemasaran(); });
   bindPeriod(f, 'm', reload);
   $('#m-add').onclick = () => adForm();
@@ -1084,7 +1103,7 @@ function expenseForm(x) {
 async function viewLaporan() {
   const f = F.lap;
   syncPreset(f);
-  $('#view').innerHTML = `<div class="bar">${periodBar(f, 'l')}</div><div id="l-body"><p class="muted">Memuat…</p></div>`;
+  $('#view').innerHTML = `<div class="pagehead"><h2>Laporan</h2></div><div class="panel"><div class="fgrid">${periodBar(f, 'l')}</div></div><div id="l-body"><p class="muted">Memuat…</p></div>`;
   const reload = run(async () => { if (!f.from || !f.to || f.from > f.to) throw new Error('Rentang tanggal tidak valid'); await loadExpenses(); renderLaporan(); });
   bindPeriod(f, 'l', reload);
   $('#l-body').onclick = run(async e => {

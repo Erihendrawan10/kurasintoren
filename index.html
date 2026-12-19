@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="color-scheme" content="light">
 <meta name="theme-color" content="#2563eb">
-<title>Admin Order & Setoran</title>
+<title>Kurasin Toren Indonesia</title>
 <style>
 :root{
   --bg:#f3f5f9;--card:#fff;--text:#16202e;--muted:#667085;--line:#e4e7ec;
@@ -49,6 +49,7 @@ header b{font-size:17px;flex:1}
 #tabs::-webkit-scrollbar{display:none}
 #tabs button{flex:none;border-radius:99px;border-color:transparent;background:#eef1f6;white-space:nowrap}
 #tabs button.on{background:var(--pri);color:#fff}
+#ver{text-align:center;color:var(--muted);font-size:12px;padding:6px 16px calc(24px + env(safe-area-inset-bottom))}
 main{padding:16px;max-width:1180px;margin:0 auto;padding-bottom:calc(40px + env(safe-area-inset-bottom))}
 h3{margin:18px 0 10px;font-size:18px}
 h4{margin:18px 0 8px;font-size:15px}
@@ -92,6 +93,7 @@ th{background:#f8fafc;font-size:12px;font-weight:600;color:var(--muted);white-sp
 th.r,td.r{text-align:right}
 tbody tr:last-child td{border-bottom:0}
 table input,table select{min-width:110px}
+table input[type=checkbox]{min-width:0}
 .badge{display:inline-block;padding:2px 10px;border-radius:99px;font-size:12px;font-weight:600;background:#eef1f6;color:#475467;white-space:nowrap}
 .badge.baru{background:var(--warn-l);color:var(--warn)}
 .badge.selesai,.badge.lunas{background:var(--ok-l);color:var(--ok)}
@@ -105,7 +107,6 @@ table input,table select{min-width:110px}
 .otbl tr.cancel td.tact{opacity:1}
 .otbl .oaddr{max-width:260px;word-break:break-word}
 .otbl th:first-child,.otbl td:first-child{width:34px;padding-right:0}
-.otbl td.tact{min-width:215px}
 .otbl td:nth-child(3){min-width:120px}
 .otbl td:nth-child(4){min-width:160px}
 .otbl td:nth-child(5){min-width:90px}
@@ -187,12 +188,36 @@ table.pl{min-width:0}
 .struk .st-foot{text-align:center;margin-top:16px}
 .struk .st-stamp{position:absolute;left:50%;top:50%;-webkit-transform:translate(-50%,-50%) rotate(-35deg);transform:translate(-50%,-50%) rotate(-35deg);font-size:72px;font-weight:600;letter-spacing:6px;color:rgba(214,40,40,.28);pointer-events:none;-webkit-print-color-adjust:exact;print-color-adjust:exact}
 
+/* ---------- v11: tampilan rapi ---------- */
+.pagehead{display:flex;justify-content:space-between;align-items:center;gap:10px;margin:2px 0 14px;flex-wrap:wrap}
+.pagehead h2{margin:0;font-size:22px;letter-spacing:-.01em}
+.pbtn{display:flex;gap:8px;flex-wrap:wrap}
+.panel{background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:12px 14px;margin-bottom:14px;box-shadow:var(--sh)}
+.fgrid{display:flex;flex-wrap:wrap;gap:10px 12px;align-items:flex-end}
+.fld{display:flex;flex-direction:column;gap:3px;font-size:12px;color:var(--muted);font-weight:600}
+.fld select,.fld input{width:auto;min-width:150px}
+.fld.grow{flex:1 1 220px}
+.fld.grow input{width:100%}
+.rng{display:contents}
+.panel .chips{margin:12px 0 0}
+.listbar{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;margin:0 0 10px}
+.listbar .chk{font-size:14px}
+details.info{background:var(--pri-l);border:1px solid #cddcfb;border-radius:10px;padding:8px 12px;margin:0 0 14px;font-size:13px;color:#1c3d8f}
+details.info summary{cursor:pointer;font-weight:600}
+details.info p{margin:8px 0 2px;line-height:1.55}
+.mn{display:inline-block}
+.ib{min-width:38px;padding:3px 8px;font-size:18px;line-height:1;font-weight:700}
+.ml{position:fixed;z-index:25;background:#fff;border:1px solid var(--line);border-radius:12px;box-shadow:0 12px 30px rgba(16,24,40,.18);padding:6px;min-width:200px;display:flex;flex-direction:column;gap:2px}
+.ml button,.tact .ml button{justify-content:flex-start;border:0;background:none;min-height:38px;width:100%;margin:0;padding:6px 10px;font-size:14px;border-radius:8px}
+.ml button:hover{background:#f3f5f9}
+.ml button.x:hover{background:var(--no-l)}
+.otbl td.tact{min-width:150px;white-space:nowrap}
+.tact>button{margin-right:6px}
+.pcard{min-width:0}
+
 /* ---------- tablet & HP ---------- */
 @media(min-width:900px){
-  header{flex-wrap:nowrap}
-  #tabs{order:1;width:auto;flex:1;overflow:visible}
-  header b{flex:none}
-  header #logout{order:2;margin-left:auto}
+  #tabs{flex-wrap:wrap;overflow:visible}
 }
 @media(max-width:700px){
   main{padding:12px;padding-bottom:calc(40px + env(safe-area-inset-bottom))}
@@ -201,9 +226,33 @@ table.pl{min-width:0}
   .toolbar .dates{width:100%}
   .toolbar .dates label{flex:1}
   .toolbar .dates input{width:100%}
-  .pgrid{grid-template-columns:1fr}
+  .pgrid{grid-template-columns:minmax(0,1fr)}
+  .fgrid .fld{flex:1 1 140px}
+  .fld select,.fld input{width:100%;min-width:0}
+  .fld.grow{flex-basis:100%}
+  .pagehead h2{font-size:20px}
+  .tw>table.otbl{min-width:0}
+  .otbl thead{display:none}
+  .otbl,.otbl tbody{display:block;width:100%}
+  .otbl tr{display:grid;grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"cust stat" "tgl tot" "loc loc" "pel pel" "act act";gap:3px 10px;padding:12px 12px 12px 44px;position:relative;border-bottom:1px solid var(--line)}
+  .otbl tbody tr:last-child{border-bottom:0}
+  .otbl td{display:block;border:0;padding:0;min-width:0!important;width:auto!important}
+  .otbl td:empty{display:none}
+  .otbl td:nth-child(1){position:absolute;left:14px;top:14px}
+  .otbl td:nth-child(2){grid-area:tgl;color:var(--muted);font-size:13px}
+  .otbl td:nth-child(3){grid-area:cust}
+  .otbl td:nth-child(4){grid-area:loc;margin-top:4px}
+  .otbl td:nth-child(5){grid-area:stat;text-align:right}
+  .otbl td:nth-child(6){grid-area:pel;font-size:13px}
+  .otbl td:nth-child(6):not(:empty)::before{content:"Pelaksana: ";color:var(--muted)}
+  .otbl td:nth-child(7){grid-area:tot;text-align:right;font-weight:700}
+  .otbl td.tact{grid-area:act;margin-top:8px;display:flex;gap:8px;align-items:center}
+  .otbl td.tact>button{flex:1;margin:0}
+  .otbl .oaddr{max-width:none}
   .cards{grid-template-columns:repeat(2,minmax(0,1fr))}
   .cards.c3{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .cards.cmp{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .cards.cmp .card b{font-size:16px}
 }
 @media(max-width:560px){
   .two{grid-template-columns:1fr}
@@ -236,11 +285,12 @@ table.pl{min-width:0}
 </div>
 <div id="app" hidden>
   <header>
-    <b id="brand">Order & Setoran</b>
+    <b id="brand">Kurasin Toren Indonesia</b>
     <button id="logout">Keluar</button>
     <nav id="tabs"></nav>
   </header>
   <main id="view"></main>
+  <footer id="ver">KT 19/12/2026</footer>
 </div>
 <div id="modal" class="modal" hidden><div class="box" id="modalBox"></div></div>
 <div id="toast"></div>

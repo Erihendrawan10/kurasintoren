@@ -834,7 +834,8 @@ function rekapCard(st, idx, len) {
   return `<div class="pcard" data-id="${w.id}">
     <div class="pc-head"><div><div class="pc-name">${esc(w.nama)}</div><div class="muted">${w.role === 'korlap' ? 'Korlap' : 'Teknisi'}</div></div>
       <div class="mv noimg"><button data-act="up" title="Geser ke depan" ${idx > 0 ? '' : 'disabled'}>↑</button><button data-act="down" title="Geser ke belakang" ${idx < len - 1 ? '' : 'disabled'}>↓</button></div></div>
-    <div class="pc-row"><span>Omset dikerjakan (${st.own.length} order)</span><b>${rp(st.omset)}</b></div>
+    ${st.diskon > 0 ? `<div class="pc-row"><span>Harga jasa sebelum diskon</span><b>${rp(st.omset + st.diskon)}</b></div>` : ''}
+    <div class="pc-row"><span>Omset dikerjakan (${st.own.length} order)${st.diskon > 0 ? ' <span class="muted">setelah diskon</span>' : ''}</span><b>${rp(st.omset)}</b></div>
     <div class="pc-row"><span>Bagian ${w.role === 'korlap' ? 'korlap' : 'teknisi'} (${pct}%)</span><b>${rp(st.bagian)}</b></div>
     <div class="pc-row"><span>Cash</span><b>${rp(st.cash)}</b></div>
     <div class="pc-row"><span>Transfer</span><b style="color:var(--pri)">${rp(st.transfer)}</b></div>
@@ -1046,7 +1047,7 @@ function mktCalc(from, to, ads) {
   const oms = S.orders.filter(o => o.status === 'selesai' && o.cust_lunas !== false && o.sumber === 'meta' && o.tgl_selesai >= from && o.tgl_selesai <= to);
   const om = oms;   // order Meta dihitung hanya yang sudah selesai & lunas
   const omset = sumBy(oms, o => num(o.total) - num(o.tip)), laba = sumBy(oms, o => num(o.bagian_owner));
-  return { biaya, kontak, n: om.length, omset, labaIklan: laba - biaya, cpl: dvz(biaya, kontak), cac: dvz(biaya, om.length), conv: dvz(om.length, kontak), roas: dvz(omset, biaya) };
+  return { biaya, kontak, n: om.length, omset, labaIklan: laba - biaya, cpl: dvz(biaya, kontak), cac: dvz(biaya, om.length), conv: dvz(om.length, kontak), roas: dvz(laba - biaya, biaya) };
 }
 function renderPemasaran() {
   const f = F.mkt, ads = S.ads, pv = f.prev;
@@ -1067,7 +1068,7 @@ function renderPemasaran() {
     ${cmpCard('🔄 Kontak → order', P(c.conv), c.conv, p.conv, P)}
     ${cmpCard('🧮 Biaya per order', R(c.cac), c.cac, p.cac, R)}
     ${cmpCard('💵 Omset dari Meta (selesai &amp; lunas)', rp(c.omset), c.omset, p.omset, rp)}
-    ${cmpCard('🚀 ROAS (omset ÷ biaya iklan)', X(c.roas), c.roas, p.roas, X)}
+    ${cmpCard('🚀 ROAS ((Bagian Kurasin − biaya iklan) ÷ biaya iklan)', X(c.roas), c.roas, p.roas, X)}
     ${cmpCard('📈 Bagian Kurasin − biaya iklan', `<span class="${c.labaIklan < 0 ? 'neg' : 'pos'}">${rp(c.labaIklan)}</span>`, c.labaIklan, p.labaIklan, rp)}
   </div>
   <div class="cols2">
@@ -1234,7 +1235,7 @@ async function viewThr() {
   const rate = num(S.settings.thr_per_hari);
   const list = S.workers.filter(w => w.aktif || num(w.thr_awal) > 0 || days.some(d => d.worker_id === w.id)).map(w => { const n = days.filter(d => d.worker_id === w.id).length; return { w, n, tot: num(w.thr_awal) + n * rate }; });
   const sumTot = list.reduce((a, x) => a + x.tot, 0), sumAwal = list.reduce((a, x) => a + num(x.w.thr_awal), 0), sumHari = list.reduce((a, x) => a + x.n, 0);
-  $('#view').innerHTML = `<div class="cards cmp"><div class="card"><small>🎁 Total THR semua teknisi &amp; korlap</small><b>${rp(sumTot)}</b></div><div class="card"><small>📅 Total hari kerja</small><b>${sumHari}</b></div><div class="card"><small>🧮 Dari hari kerja</small><b>${rp(sumHari * rate)}</b></div><div class="card"><small>🏦 Terkumpul awal</small><b>${rp(sumAwal)}</b></div></div>
+  $('#view').innerHTML = `<div class="cards cmp"><div class="card"><small>🎁 Total THR</small><b>${rp(sumTot)}</b></div></div>
   <div class="muted" style="margin-bottom:8px">Setiap tanggal kerja (dari orderan yang diselesaikan) dihitung ${rp(rate)} per orang, satu kali per tanggal, siapa pun customernya. Nominal sebelum pakai aplikasi diisi di kolom "Terkumpul awal".</div>
   <div class="tw"><table><thead><tr><th>Nama</th><th>Peran</th><th>Terkumpul awal (sebelum aplikasi)</th><th class="r">Hari kerja</th><th class="r">Dari hari kerja</th><th class="r">Total THR</th><th></th></tr></thead><tbody id="thr-main">
   ${list.map(({ w, n, tot }) => `<tr data-id="${w.id}"><td><b>${esc(w.nama)}</b></td><td>${w.role}</td>

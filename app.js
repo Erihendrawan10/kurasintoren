@@ -134,7 +134,7 @@ async function reloadOrders() {
 const TABS = [['orders', '📋 Orderan'], ['customers', '👥 Customer'], ['rekap', '💰 Rekap Setoran'], ['laporan', '📊 Laporan'], ['pemasaran', '📣 Pemasaran'], ['thr', '🎁 THR'], ['master', '⚙️ Master & Pengaturan']];
 async function go(t) {
   TAB = t;
-  $$('#tabs button').forEach(b => b.classList.toggle('on', b.dataset.t === t));
+  $$('#tabs button').forEach(b => { const on = b.dataset.t === t; b.classList.toggle('on', on); if (on && b.scrollIntoView) b.scrollIntoView({ inline: 'center', block: 'nearest' }); });
   await ({ orders: viewOrders, customers: viewCustomers, rekap: viewRekap, laporan: viewLaporan, pemasaran: viewPemasaran, thr: viewThr, master: viewMaster }[t])();
 }
 
@@ -232,7 +232,7 @@ async function viewOrders() {
     const b = e.target.closest('[data-act]'); if (!b) return;
     const o = S.orders.find(x => x.id === b.dataset.id); if (!o) return;
     switch (b.dataset.act) {
-      case 'wa': openWaBiz(o.wa); break;
+      case 'wa': openWa(o.wa); break;
       case 'edit': orderForm(o); break;
       case 'done': case 'finish': finishForm(o); break;
       case 'kw': showReceipt(o.id); break;
@@ -277,7 +277,7 @@ function renderOrderList() {
     return `<tr class="${o.status}">
       <td>${o.status === 'cancel' ? '' : `<input type="checkbox" data-sel="${o.id}" ${SEL.has(o.id) ? 'checked' : ''}>`}</td>
       <td class="nw">${fmtD(o.tgl_order)}${late}</td>
-      <td><b>${esc(o.nama)}</b><br><span class="muted">${esc(dispWA(o.wa))}</span> <button type="button" class="wab" data-act="wa" data-id="${o.id}" title="Buka WA Business ke ${esc(dispWA(o.wa))}" aria-label="Buka WA Business"><svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><path fill="#fff" d="M12 3.5a8.5 8.5 0 0 0-7.3 12.8L3.5 20.5l4.3-1.1A8.5 8.5 0 1 0 12 3.5zm4.6 11.9c-.2.6-1.2 1.1-1.7 1.2-.4.1-1 .1-1.6-.1-.4-.1-.9-.3-1.5-.6-2.6-1.1-4.2-3.7-4.4-3.9-.1-.2-1-1.3-1-2.5s.6-1.8.9-2.1c.2-.2.5-.3.7-.3h.5c.2 0 .4 0 .6.5l.8 1.9c.1.1.1.3 0 .4l-.3.5-.4.4c-.1.1-.2.3-.1.5.5.8 1.1 1.5 1.9 2 .6.4 1.1.6 1.4.7.2.1.4.1.5-.1l.7-.9c.2-.2.3-.2.5-.1l1.8.9c.2.1.3.2.4.3.1.2.1.8-.1 1.4z"/></svg></button></td>
+      <td><b>${esc(o.nama)}</b><br><span class="muted">${esc(dispWA(o.wa))}</span> <button type="button" class="wab" data-act="wa" data-id="${o.id}" title="Chat WhatsApp ke ${esc(dispWA(o.wa))}" aria-label="Chat WhatsApp"><svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><path fill="#fff" d="M12 3.5a8.5 8.5 0 0 0-7.3 12.8L3.5 20.5l4.3-1.1A8.5 8.5 0 1 0 12 3.5zm4.6 11.9c-.2.6-1.2 1.1-1.7 1.2-.4.1-1 .1-1.6-.1-.4-.1-.9-.3-1.5-.6-2.6-1.1-4.2-3.7-4.4-3.9-.1-.2-1-1.3-1-2.5s.6-1.8.9-2.1c.2-.2.5-.3.7-.3h.5c.2 0 .4 0 .6.5l.8 1.9c.1.1.1.3 0 .4l-.3.5-.4.4c-.1.1-.2.3-.1.5.5.8 1.1 1.5 1.9 2 .6.4 1.1.6 1.4.7.2.1.4.1.5-.1l.7-.9c.2-.2.3-.2.5-.1l1.8.9c.2.1.3.2.4.3.1.2.1.8-.1 1.4z"/></svg></button></td>
       <td>${esc(wil)}${addr ? `<div class="muted oaddr">${addr}</div>` : ''}${o.note ? `<div class="muted">📝 ${esc(o.note)}</div>` : ''}</td>
       <td><span class="badge ${o.status}">${ST[o.status] || o.status}</span>${belum}</td>
       <td>${esc(wname(o.worker_id))}</td>
@@ -612,11 +612,13 @@ async function receiptCanvas() {
   return html2canvas($('#receipt'), { backgroundColor: '#ffffff', scale: 2, useCORS: true });
 }
 /* Android: langsung buka WhatsApp Business ke chat customer. HP/komputer lain: wa.me (mengikuti WhatsApp terpasang) */
-function openWaBiz(n) { const l = waBizLink(n); if (l.startsWith('intent:')) location.href = l; else window.open(l, '_blank', 'noopener'); }
-function waBizLink(n) {
-  if (/android/i.test(navigator.userAgent)) return `intent://send/${n}#Intent;scheme=smsto;package=com.whatsapp.w4b;action=android.intent.action.SENDTO;S.browser_fallback_url=${encodeURIComponent('https://wa.me/' + n)};end`;
+/* Android: paksa ke aplikasi tertentu lewat package (WA biasa = com.whatsapp, WA Business = com.whatsapp.w4b); lainnya: wa.me */
+function waLink(n, biz) {
+  if (/android/i.test(navigator.userAgent)) return `intent://send?phone=${n}#Intent;scheme=whatsapp;${biz === undefined ? '' : `package=${biz ? 'com.whatsapp.w4b' : 'com.whatsapp'};`}S.browser_fallback_url=${encodeURIComponent('https://wa.me/' + n)};end`;
   return `https://wa.me/${n}`;
 }
+/* biz tidak diisi = Android menampilkan pilihan "Buka dengan" (WhatsApp / WhatsApp Business) */
+function openWa(n, biz) { const l = waLink(n, biz); if (l.startsWith('intent:')) location.href = l; else window.open(l, '_blank', 'noopener'); }
 function showReceipt(id) {
   const o = S.orders.find(x => x.id === id); if (!o) return;
   const s = S.settings, lunas = isLunas(o);
@@ -637,8 +639,8 @@ function showReceipt(id) {
     ${catatanKw(o) ? `<div class="st-note"><small>CATATAN</small> ${esc(catatanKw(o))}</div>` : ''}
     <div class="st-foot">${esc(s.footer_text || 'Terima kasih sudah order').replace(/\n/g, '<br>')}</div>
     ${lunas ? '<div class="st-stamp">LUNAS</div>' : ''}</div>
-    <div class="acts noprint"><button class="pri" id="kw-img">🖼 Simpan Gambar</button><button id="kw-pdf">📄 Simpan PDF</button><button id="kw-wa">💬 Buka WA Business customer</button><button id="kw-close">Tutup</button></div>
-    <div class="muted noprint" style="margin-top:8px">Langkah: simpan gambar → buka WA customer → lampirkan gambar → kirim. Di Android tombol WA langsung membuka WhatsApp Business; di iPhone atau komputer mengikuti WhatsApp yang terpasang.</div>`);
+    <div class="acts noprint"><button class="pri" id="kw-img">🖼 Simpan Gambar</button><button id="kw-pdf">📄 Simpan PDF</button><button id="kw-wab">🏢 WA Business</button><button id="kw-wa">💬 WA Biasa</button><button id="kw-close">Tutup</button></div>
+    <div class="muted noprint" style="margin-top:8px">Langkah: simpan gambar → buka WA customer → lampirkan gambar → kirim. Pilih WA Business atau WA Biasa untuk membuka chat ke customer. Di Android aplikasinya langsung dipilih; di iPhone atau komputer mengikuti WhatsApp yang terpasang.</div>`);
   $('#kw-img').onclick = run(async () => {
     const cv = await receiptCanvas();
     cv.toBlob(bl => { const a = document.createElement('a'); a.href = URL.createObjectURL(bl); a.download = kwName(o) + '.png'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 4000); }, 'image/png');
@@ -653,7 +655,8 @@ function showReceipt(id) {
     pdf.save(kwName(o) + '.pdf');
     toast('PDF kwitansi disimpan');
   });
-  $('#kw-wa').onclick = () => openWaBiz(o.wa);
+  $('#kw-wab').onclick = () => openWa(o.wa, true);
+  $('#kw-wa').onclick = () => openWa(o.wa, false);
   $('#kw-close').onclick = closeModal;
 }
 
@@ -909,7 +912,7 @@ function renderRekap() {
 }
 
 /* ===== FILTER PERIODE & PERBANDINGAN (dipakai Laporan & Pemasaran) ===== */
-const PRESETS = [['max', 'Maksimal'], ['today', 'Hari ini'], ['yesterday', 'Kemarin'], ['7d', '7 Hari Terakhir'], ['30d', '30 Hari Terakhir'], ['month', 'Bulan Ini'], ['range', 'Rentang Tanggal']];
+const PRESETS = [['max', 'Maksimal'], ['today', 'Hari ini'], ['yesterday', 'Kemarin'], ['7d', '7 Hari Terakhir'], ['30d', '30 Hari Terakhir'], ['month', 'Bulan Ini'], ['date', 'Tanggal Tertentu'], ['range', 'Rentang Tanggal']];
 const addDays = (iso, n) => { const d = new Date(iso + 'T00:00:00'); d.setDate(d.getDate() + n); return isoLocal(d); };
 const isoYMD = (y, m, d) => isoLocal(new Date(y, m, d));
 /* Maksimal = dari tanggal data paling awal sampai hari ini */
@@ -934,6 +937,7 @@ function prevRange(p, from, to) {
   const t = today(), d = new Date(t + 'T00:00:00'), y = d.getFullYear(), m = d.getMonth(), dd = d.getDate();
   if (p === 'max') return { from: '1900-01-01', to: '1900-01-01', label: '', none: true };
   if (p === 'today') { const k = addDays(t, -1); return { from: k, to: k, label: 'kemarin' }; }
+  if (p === 'date') { const k = addDays(from, -1); return { from: k, to: k, label: 'hari sebelumnya' }; }
   if (p === 'yesterday') { const k = addDays(from, -1); return { from: k, to: k, label: 'hari sebelumnya' }; }
   if (p === 'month') { const e = Math.min(dd, new Date(y, m, 0).getDate()); return { from: isoYMD(y, m - 1, 1), to: isoYMD(y, m - 1, e), label: `bulan lalu, tanggal 1–${e}` }; }
   const len = Math.round((new Date(to + 'T00:00:00') - new Date(from + 'T00:00:00')) / 864e5) + 1, e = addDays(from, -1);
@@ -942,19 +946,24 @@ function prevRange(p, from, to) {
 /* open=true: "Maksimal" berarti tanpa batas tanggal (orderan & customer, termasuk jadwal ke depan) */
 const rangeOf = (f, p) => (f.open && p === 'max' ? ['', ''] : presetRange(p));
 const periodBar = (f, id) => `<div class="fld"><span>Periode</span><select id="${id}-p">${PRESETS.map(([k, l]) => `<option value="${k}"${f.preset === k ? ' selected' : ''}>${l}</option>`).join('')}</select></div>
+  <div class="fld" id="${id}-d"${f.preset === 'date' ? '' : ' hidden'}><span>Tanggal</span><input type="date" id="${id}-one" value="${f.from}"></div>
   <span class="rng" id="${id}-r"${f.preset === 'range' ? '' : ' hidden'}><div class="fld"><span>Dari</span><input type="date" id="${id}-from" value="${f.from}"></div><div class="fld"><span>Sampai</span><input type="date" id="${id}-to" value="${f.to}"></div></span>`;
 function bindPeriod(f, id, reload) {
   $(`#${id}-p`).onchange = e => {
     f.preset = e.target.value;
-    if (f.preset !== 'range') { [f.from, f.to] = rangeOf(f, f.preset); $(`#${id}-from`).value = f.from; $(`#${id}-to`).value = f.to; }
-    $(`#${id}-r`).hidden = f.preset !== 'range';
+    if (f.preset === 'date') { f.from = f.to = (f.to && f.to === f.from ? f.from : today()); }
+    else if (f.preset !== 'range') [f.from, f.to] = rangeOf(f, f.preset);
+    if (f.preset === 'range' && !f.from) { f.from = monthStart(); f.to = today(); }
+    $(`#${id}-from`).value = f.from; $(`#${id}-to`).value = f.to; $(`#${id}-one`).value = f.from;
+    $(`#${id}-r`).hidden = f.preset !== 'range'; $(`#${id}-d`).hidden = f.preset !== 'date';
     reload();
   };
+  $(`#${id}-one`).onchange = e => { f.from = f.to = e.target.value; reload(); };
   $(`#${id}-from`).onchange = e => { f.from = e.target.value; reload(); };
   $(`#${id}-to`).onchange = e => { f.to = e.target.value; reload(); };
 }
 /* sinkronkan rentang dengan preset saat tab dibuka (hari ini bisa sudah berganti) */
-function syncPreset(f) { if (f.preset !== 'range') [f.from, f.to] = rangeOf(f, f.preset); }
+function syncPreset(f) { if (f.preset === 'date') { if (!f.from) f.from = f.to = today(); } else if (f.preset !== 'range') [f.from, f.to] = rangeOf(f, f.preset); }
 let CMP_ON = true;
 function dlPct(cur, prev) {
   if (cur == null || prev == null) return '<span class="dl">–</span>';

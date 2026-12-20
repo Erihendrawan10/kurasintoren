@@ -47,7 +47,9 @@ button.warn:hover{background:var(--warn-l)}
 header{position:-webkit-sticky;position:sticky;top:0;z-index:10;background:var(--card);border-bottom:1px solid var(--line);padding:10px 16px;display:flex;flex-direction:column;align-items:center;gap:8px;padding-top:calc(10px + env(safe-area-inset-top))}
 header b{font-size:15px;text-align:center}
 #navrow{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;max-width:1180px;min-width:0}
-#tabs{display:flex;gap:6px;overflow-x:auto;-webkit-overflow-scrolling:touch;padding-bottom:2px;scrollbar-width:none;min-width:0;justify-content:center;flex:0 1 auto}
+#tabs{display:flex;gap:6px;overflow-x:auto;-webkit-overflow-scrolling:touch;padding-bottom:2px;scrollbar-width:none;min-width:0;justify-content:flex-start;flex:0 1 auto}
+#tabs button:first-child{margin-left:auto}
+#tabs button:last-child{margin-right:auto}
 #tabs::-webkit-scrollbar{display:none}
 #tabs button{font-size:13px;min-height:34px;padding:5px 12px;flex:none;border-radius:99px;border-color:transparent;background:#eef1f6;white-space:nowrap}
 #tabs button.on{background:var(--pri);color:#fff}

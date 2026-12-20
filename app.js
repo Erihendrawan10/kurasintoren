@@ -189,7 +189,7 @@ async function loadWilayah(force) {
 const ST = { baru: 'Menunggu', selesai: 'Selesai', cancel: 'Cancel' };
 function filteredOrders(skipStatus) {
   const f = F.orders, q = f.q.toLowerCase();
-  return S.orders.filter(o => (!f.from || o.tgl_order >= f.from) && (!f.to || o.tgl_order <= f.to) && (!f.worker || o.worker_id === f.worker || o.korlap_id === f.worker) && (skipStatus || !f.status || o.status === f.status) &&
+  return S.orders.filter(o => (!f.from || o.tgl_order >= f.from) && (!f.to || o.tgl_order <= f.to) && (!f.worker || o.worker_id === f.worker || o.korlap_id === f.worker) && (skipStatus || !f.status || (f.status === 'kwbelum' ? o.status === 'selesai' && !o.kw_sent_at : o.status === f.status)) &&
     (!q || [o.nama, o.wa, dispWA(o.wa), o.alamat, o.kecamatan, o.kota].join(' ').toLowerCase().includes(q)));
 }
 async function viewOrders() {
@@ -208,6 +208,7 @@ async function viewOrders() {
     <button id="o-copy">📋 Salin untuk spreadsheet</button>
     <label class="chk"><input type="checkbox" id="o-hdr"> dengan header</label>
     <span id="o-info" class="muted"></span>
+    <span class="muted kwleg">Tombol 🧾 Kwitansi: <b class="lg-o">oranye</b> = belum dikirim · <b class="lg-g">hijau</b> = sudah dikirim</span>
   </div>
   <div class="tw"><table class="otbl"><thead><tr><th><input type="checkbox" id="o-all" title="Pilih semua"></th><th>Tgl</th><th>Customer</th><th>Lokasi</th><th>Status</th><th>Pelaksana</th><th class="r">Total</th><th>Aksi</th></tr></thead><tbody id="o-list"></tbody></table></div>`;
   $('#o-new').onclick = () => orderForm();
@@ -236,6 +237,7 @@ async function viewOrders() {
       case 'edit': orderForm(o); break;
       case 'done': case 'finish': finishForm(o); break;
       case 'kw': showReceipt(o.id); break;
+      case 'kwsent': await setKwSent(o, !o.kw_sent_at); break;
       case 'resched': reschedForm(o); break;
       case 'lunas': lunasForm(o); break;
       case 'cancel': await setOrderStatus(o, 'cancel', `Cancel orderan ${o.nama}?\nOrderan tidak akan masuk rekap setoran dan data customer.`); break;
@@ -252,7 +254,7 @@ function orderActions(o) {
   if (o.status === 'baru') return b('done', '✔ Done', 'pri') + menu(b('resched', '📅 Reschedule') + b('edit', '✎ Edit') + b('cancel', '✖ Cancel', 'warn') + b('del', '🗑 Hapus', 'x'));
   if (o.status === 'selesai') {
     const belum = o.cust_lunas === false;
-    return (belum ? b('lunas', '💰 Lunas', 'pri') : b('kw', '🧾 Kwitansi', 'pri')) + menu((belum ? b('kw', '🧾 Kwitansi') : '') + b('finish', '✎ Ubah pengerjaan') + b('edit', '✎ Edit') + b('del', '🗑 Hapus', 'x'));
+    return (belum ? b('lunas', '💰 Lunas', 'pri') : `<button class="${o.kw_sent_at ? 'green' : 'amber'}" data-act="kw" data-id="${o.id}" title="${o.kw_sent_at ? 'Kwitansi sudah dikirim' : 'Kwitansi belum dikirim'}">🧾 Kwitansi</button>`) + menu((belum ? b('kw', '🧾 Kwitansi') : '') + b('kwsent', o.kw_sent_at ? '↩ Tandai kwitansi belum dikirim' : '✅ Tandai kwitansi terkirim') + b('finish', '✎ Ubah pengerjaan') + b('edit', '✎ Edit') + b('del', '🗑 Hapus', 'x'));
   }
   return b('reopen', '↺ Aktifkan lagi', 'pri') + menu(b('edit', '✎ Edit') + b('del', '🗑 Hapus', 'x'));
 }
@@ -267,7 +269,7 @@ document.addEventListener('click', e => {
 window.addEventListener('scroll', () => $$('.ml').forEach(m => (m.hidden = true)), true);
 function renderOrderList() {
   const base = filteredOrders(true), l = filteredOrders(), cnt = k => base.filter(o => o.status === k).length;
-  $('#o-chips').innerHTML = [['', 'Semua', base.length], ['baru', 'Menunggu', cnt('baru')], ['selesai', 'Selesai', cnt('selesai')], ['cancel', 'Cancel', cnt('cancel')]]
+  $('#o-chips').innerHTML = [['', 'Semua', base.length], ['baru', 'Menunggu', cnt('baru')], ['selesai', 'Selesai', cnt('selesai')], ['cancel', 'Cancel', cnt('cancel')], ['kwbelum', '📨 Kwitansi belum dikirim', base.filter(o => o.status === 'selesai' && !o.kw_sent_at).length]]
     .map(([k, n, c]) => `<button class="chip ${F.orders.status === k ? 'on' : ''}" data-st="${k}">${n} <span>${c}</span></button>`).join('');
   $('#o-list').innerHTML = l.slice(0, 300).map(o => {
     const late = o.status === 'baru' && o.tgl_order < today() ? '<br><span class="late">lewat jadwal</span>' : '';
@@ -619,6 +621,15 @@ function waLink(n, biz) {
 }
 /* biz tidak diisi = Android menampilkan pilihan "Buka dengan" (WhatsApp / WhatsApp Business) */
 function openWa(n, biz) { const l = waLink(n, biz); if (l.startsWith('intent:')) location.href = l; else window.open(l, '_blank', 'noopener'); }
+/* tanda kwitansi sudah/belum dikirim ke customer */
+async function setKwSent(o, sent) {
+  const val = sent ? new Date().toISOString() : null;
+  const { error } = await sb.from('orders').update({ kw_sent_at: val }).eq('id', o.id);
+  if (error) throw new Error(/kw_sent_at/.test(error.message || '') ? 'Kolom belum ada: jalankan SQL "Tambahan v15" di Supabase dulu' : error.message);
+  o.kw_sent_at = val;
+  if (TAB === 'orders') renderOrderList();
+  toast(sent ? '📨 Kwitansi ditandai terkirim' : 'Kwitansi ditandai belum dikirim');
+}
 function showReceipt(id) {
   const o = S.orders.find(x => x.id === id); if (!o) return;
   const s = S.settings, lunas = isLunas(o);
@@ -639,8 +650,8 @@ function showReceipt(id) {
     ${catatanKw(o) ? `<div class="st-note"><small>CATATAN</small> ${esc(catatanKw(o))}</div>` : ''}
     <div class="st-foot">${esc(s.footer_text || 'Terima kasih sudah order').replace(/\n/g, '<br>')}</div>
     ${lunas ? '<div class="st-stamp">LUNAS</div>' : ''}</div>
-    <div class="acts noprint"><button class="pri" id="kw-img">🖼 Simpan Gambar</button><button id="kw-pdf">📄 Simpan PDF</button><button id="kw-wab">🏢 WA Business</button><button id="kw-wa">💬 WA Biasa</button><button id="kw-close">Tutup</button></div>
-    <div class="muted noprint" style="margin-top:8px">Langkah: simpan gambar → buka WA customer → lampirkan gambar → kirim. Pilih WA Business atau WA Biasa untuk membuka chat ke customer. Di Android aplikasinya langsung dipilih; di iPhone atau komputer mengikuti WhatsApp yang terpasang.</div>`);
+    <div class="acts noprint"><button class="pri" id="kw-img">🖼 Simpan Gambar</button><button id="kw-pdf">📄 Simpan PDF</button><button id="kw-wa">💬 WA</button><button id="kw-sent"></button><button id="kw-close">Tutup</button></div>
+    <div class="muted noprint" style="margin-top:8px">Langkah: simpan gambar → buka WA customer → lampirkan gambar → kirim. Tombol WA membuka chat ke customer (di Android muncul pilihan WhatsApp atau WhatsApp Business). Setelah kwitansi terkirim, klik “Tandai sudah dikirim”.</div>`);
   $('#kw-img').onclick = run(async () => {
     const cv = await receiptCanvas();
     cv.toBlob(bl => { const a = document.createElement('a'); a.href = URL.createObjectURL(bl); a.download = kwName(o) + '.png'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 4000); }, 'image/png');
@@ -655,8 +666,11 @@ function showReceipt(id) {
     pdf.save(kwName(o) + '.pdf');
     toast('PDF kwitansi disimpan');
   });
-  $('#kw-wab').onclick = () => openWa(o.wa, true);
-  $('#kw-wa').onclick = () => openWa(o.wa, false);
+  /* tombol WA hanya membuka chat; penanda terkirim diatur manual lewat tombol di bawah */
+  $('#kw-wa').onclick = () => openWa(o.wa);
+  const paintSent = () => { const b = $('#kw-sent'); b.textContent = o.kw_sent_at ? '✅ Sudah dikirim (klik untuk batalkan)' : '📨 Tandai sudah dikirim'; b.className = o.kw_sent_at ? 'green' : 'amber'; };
+  paintSent();
+  $('#kw-sent').onclick = run(async () => { await setKwSent(o, !o.kw_sent_at); paintSent(); });
   $('#kw-close').onclick = closeModal;
 }
 

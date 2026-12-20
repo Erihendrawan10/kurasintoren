@@ -191,3 +191,6 @@ create policy "admin_all" on ad_daily for all to authenticated using (true) with
 
 -- ===== Tambahan v12 (aman dijalankan ulang): catatan data customer sebelum order, untuk dikembalikan saat order dihapus =====
 alter table orders add column if not exists cust_prev jsonb;
+
+-- ===== Tambahan v15 (aman dijalankan ulang): tanda kwitansi sudah dikirim =====
+alter table orders add column if not exists kw_sent_at timestamptz;

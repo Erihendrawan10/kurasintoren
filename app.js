@@ -834,8 +834,7 @@ function rekapCard(st, idx, len) {
   return `<div class="pcard" data-id="${w.id}">
     <div class="pc-head"><div><div class="pc-name">${esc(w.nama)}</div><div class="muted">${w.role === 'korlap' ? 'Korlap' : 'Teknisi'}</div></div>
       <div class="mv noimg"><button data-act="up" title="Geser ke depan" ${idx > 0 ? '' : 'disabled'}>↑</button><button data-act="down" title="Geser ke belakang" ${idx < len - 1 ? '' : 'disabled'}>↓</button></div></div>
-    ${st.diskon > 0 ? `<div class="pc-row"><span>Harga jasa sebelum diskon</span><b>${rp(st.omset + st.diskon)}</b></div>` : ''}
-    <div class="pc-row"><span>Omset dikerjakan (${st.own.length} order)${st.diskon > 0 ? ' <span class="muted">setelah diskon</span>' : ''}</span><b>${rp(st.omset)}</b></div>
+    <div class="pc-row"><span>Omset dikerjakan (${st.own.length} order)</span><b>${rp(st.omset)}</b></div>
     <div class="pc-row"><span>Bagian ${w.role === 'korlap' ? 'korlap' : 'teknisi'} (${pct}%)</span><b>${rp(st.bagian)}</b></div>
     <div class="pc-row"><span>Cash</span><b>${rp(st.cash)}</b></div>
     <div class="pc-row"><span>Transfer</span><b style="color:var(--pri)">${rp(st.transfer)}</b></div>

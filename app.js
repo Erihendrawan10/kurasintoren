@@ -189,7 +189,7 @@ async function loadWilayah(force) {
 const ST = { baru: 'Menunggu', selesai: 'Selesai', cancel: 'Cancel' };
 function filteredOrders(skipStatus) {
   const f = F.orders, q = f.q.toLowerCase();
-  return S.orders.filter(o => (!f.from || o.tgl_order >= f.from) && (!f.to || o.tgl_order <= f.to) && (!f.worker || o.worker_id === f.worker || o.korlap_id === f.worker) && (skipStatus || !f.status || (f.status === 'kwbelum' ? o.status === 'selesai' && !o.kw_sent_at : o.status === f.status)) &&
+  return S.orders.filter(o => (!f.from || o.tgl_order >= f.from) && (!f.to || o.tgl_order <= f.to) && (!f.worker || o.worker_id === f.worker || o.korlap_id === f.worker) && (skipStatus || !f.status || (f.status === 'kwbelum' ? o.status === 'selesai' && !o.kw_sent_at : f.status === 'belumlunas' ? o.status === 'selesai' && o.cust_lunas === false : o.status === f.status)) &&
     (!q || [o.nama, o.wa, dispWA(o.wa), o.alamat, o.kecamatan, o.kota].join(' ').toLowerCase().includes(q)));
 }
 async function viewOrders() {
@@ -269,7 +269,7 @@ document.addEventListener('click', e => {
 window.addEventListener('scroll', () => $$('.ml').forEach(m => (m.hidden = true)), true);
 function renderOrderList() {
   const base = filteredOrders(true), l = filteredOrders(), cnt = k => base.filter(o => o.status === k).length;
-  $('#o-chips').innerHTML = [['', 'Semua', base.length], ['baru', 'Menunggu', cnt('baru')], ['selesai', 'Selesai', cnt('selesai')], ['cancel', 'Cancel', cnt('cancel')], ['kwbelum', '📨 Kwitansi belum dikirim', base.filter(o => o.status === 'selesai' && !o.kw_sent_at).length]]
+  $('#o-chips').innerHTML = [['', 'Semua', base.length], ['baru', 'Menunggu', cnt('baru')], ['belumlunas', '💰 Belum Lunas', base.filter(o => o.status === 'selesai' && o.cust_lunas === false).length], ['selesai', 'Selesai', cnt('selesai')], ['cancel', 'Cancel', cnt('cancel')], ['kwbelum', '📨 Kwitansi belum dikirim', base.filter(o => o.status === 'selesai' && !o.kw_sent_at).length]]
     .map(([k, n, c]) => `<button class="chip ${F.orders.status === k ? 'on' : ''}" data-st="${k}">${n} <span>${c}</span></button>`).join('');
   $('#o-list').innerHTML = l.slice(0, 300).map(o => {
     const late = o.status === 'baru' && o.tgl_order < today() ? '<br><span class="late">lewat jadwal</span>' : '';

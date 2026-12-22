@@ -920,7 +920,7 @@ function renderRekap() {
   const piutang = sumBy(stats.filter(x => x.akhir > 0), x => x.akhir), hutang = -sumBy(stats.filter(x => x.akhir < 0), x => x.akhir);
   const sel = piutang - hutang;
   $('#r-cards').innerHTML = [
-    ['📦 Orderan belum disetor', sumBy(stats, x => x.own.length), ''], ['💵 Omset', rp(sumBy(stats, x => x.omset)), ''], ['🏢 Bagian Kurasin', rp(sumBy(stats, x => x.owner)), ''],
+    ['📦 Orderan belum disetor', sumBy(stats, x => x.own.length), ''], ['💵 Omset', rp(sumBy(stats, x => x.omset)), ''], ['💳 Total transfer', rp(sumBy(stats, x => x.transfer)), ''], ['🏢 Bagian Kurasin', rp(sumBy(stats, x => x.owner)), ''],
     ['⬇️ Piutang', rp(piutang), ''], ['⬆️ Hutang', rp(hutang), ''], ['⚖️ Selisih', rp(sel), sel < 0 ? 'neg' : sel > 0 ? 'pos' : '']
   ].map(([a, b, c]) => `<div class="card"><small>${a}</small><b class="${c}">${b}</b></div>`).join('');
   const sec = (title, role) => { const l = stats.filter(x => x.w.role === role); return l.length ? `<h3>${title}</h3><div class="pgrid">${l.map((x, i) => rekapCard(x, f.worker ? 0 : i, f.worker ? 1 : l.length)).join('')}</div>` : ''; };

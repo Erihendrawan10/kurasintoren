@@ -194,3 +194,6 @@ alter table orders add column if not exists cust_prev jsonb;
 
 -- ===== Tambahan v15 (aman dijalankan ulang): tanda kwitansi sudah dikirim =====
 alter table orders add column if not exists kw_sent_at timestamptz;
+
+-- ===== Tambahan v16 (aman dijalankan ulang): pajak ditanggung Kurasin =====
+alter table orders add column if not exists pajak numeric default 0;

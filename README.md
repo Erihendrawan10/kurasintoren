@@ -7,7 +7,7 @@ Web admin statis (GitHub Pages) dengan database Supabase.
 
 ## Database (Supabase → SQL Editor)
 - Pemasangan baru: jalankan seluruh `schema.sql` sekali.
-- Pembaruan dari versi lama: jalankan `update-v7-sampai-v15.sql` (aman dijalankan berulang).
+- Pembaruan dari versi lama: jalankan `update-v7-sampai-v16.sql` (aman dijalankan berulang).
 
 ## Fitur
 Orderan (Done, Reschedule, Cancel, Edit, Hapus, filter periode/pelaksana, tanda kwitansi terkirim), kwitansi (gambar, PDF, WA), Customer (repeat order, filter periode, salin ke spreadsheet), Rekap Setoran per teknisi/korlap, Laporan (laba rugi, grafik, top 5, perbandingan periode), Pemasaran Meta Ads, THR, Master & Pengaturan.

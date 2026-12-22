@@ -73,7 +73,7 @@ const wname = id => (S.workers.find(w => w.id === id) || {}).nama || '';
                       + tip (100% untuk pelaksana)
    komisi korlap    = 5% x dasar tagihan (tip TIDAK dihitung), hanya jika dikerjakan teknisi
    bagian Kurasin   = total tagihan - bagian pelaksana - komisi   (diskon ditanggung Kurasin) */
-function hitung(items, diskon, tip, role, adaKorlap) {
+function hitung(items, diskon, tip, role, adaKorlap, pajak = 0) {
   const s = S.settings; let std = 0, share = 0;
   const pct = (role === 'korlap' ? num(s.pct_korlap) : num(s.pct_teknisi)) / 100;
   items.forEach(i => {
@@ -83,7 +83,7 @@ function hitung(items, diskon, tip, role, adaKorlap) {
   share = Math.round(share);
   const base = std - diskon, total = base + tip, bagian = share + tip;
   const komisi = role !== 'korlap' && adaKorlap ? Math.round(base * num(s.komisi_korlap) / 100) : 0;
-  return { std, mod: share, base, total, tip, bagian, komisi, owner: total - bagian - komisi };
+  return { std, mod: share, base, total, tip, bagian, komisi, pajak, owner: total - bagian - komisi - pajak };
 }
 
 /* ===== Init & auth ===== */
@@ -509,6 +509,7 @@ function finishForm(o) {
       <label>Diskon (Rp)<input type="number" name="diskon" min="0" value="${num(o.diskon)}"></label>
       <label>Tip (Rp) — 100% untuk pelaksana<input type="number" name="tip" min="0" value="${num(o.tip)}"></label>
     </div>
+    <label>Pajak (Rp) — ditanggung Kurasin, tidak menambah tagihan customer<input type="number" name="pajak" min="0" value="${num(o.pajak)}"></label>
     <div class="two">
       <label>Pembayaran<select name="diterima_oleh"><option value="pelaksana">Cash</option><option value="owner">Transfer</option></select></label>
       <label>Status pembayaran<select name="lunas"><option value="1">Lunas</option><option value="0">Belum lunas</option></select></label>
@@ -522,7 +523,7 @@ function finishForm(o) {
     const r = readFinish();
     $('#korlap-wrap').style.display = r.role === 'korlap' ? 'none' : '';
     const c = r.c;
-    $('#calc').innerHTML = `<div><span>Total tagihan customer</span><b>${rp(c.total)}</b></div><div><span>Bagian pelaksana${c.tip ? ' (termasuk tip)' : ''}</span><b>${rp(c.bagian)}</b></div><div><span>Komisi korlap</span><b>${rp(c.komisi)}</b></div><div><span>Bagian Kurasin</span><b>${rp(c.owner)}</b></div>`;
+    $('#calc').innerHTML = `<div><span>Total tagihan customer</span><b>${rp(c.total)}</b></div><div><span>Bagian pelaksana${c.tip ? ' (termasuk tip)' : ''}</span><b>${rp(c.bagian)}</b></div><div><span>Komisi korlap</span><b>${rp(c.komisi)}</b></div>${c.pajak ? `<div><span>Pajak (ditanggung Kurasin)</span><b>${rp(c.pajak)}</b></div>` : ''}<div><span>Bagian Kurasin</span><b>${rp(c.owner)}</b></div>`;
   };
   $('#ff').addEventListener('input', e => {
     if (e.target.classList.contains('i-nama')) {
@@ -545,7 +546,7 @@ function readFinish() {
   const w = S.workers.find(x => x.id === f.worker_id.value);
   const role = w ? w.role : 'teknisi';
   const korlap_id = role === 'korlap' ? null : (f.korlap_id.value || null);
-  const c = hitung(items, num(f.diskon.value), num(f.tip.value), role, !!korlap_id);
+  const c = hitung(items, num(f.diskon.value), num(f.tip.value), role, !!korlap_id, num(f.pajak.value));
   return { f, items, w, role, korlap_id, c };
 }
 async function saveFinish(o, thenReceipt) {
@@ -557,7 +558,7 @@ async function saveFinish(o, thenReceipt) {
   const lunas = f.lunas.value === '1';
   const row = {
     status: 'selesai', tgl_selesai: f.tgl_selesai.value, worker_id: r.w.id, korlap_id: r.korlap_id, items: r.items,
-    diskon: num(f.diskon.value), tip: c.tip, penyesuaian: 0, penyesuaian_ket: null,
+    diskon: num(f.diskon.value), tip: c.tip, pajak: c.pajak, penyesuaian: 0, penyesuaian_ket: null,
     diterima_oleh: f.diterima_oleh.value, cust_lunas: lunas, cust_tgl_lunas: lunas ? (o.cust_tgl_lunas || f.tgl_selesai.value) : null,
     omset_standar: c.std, total: c.total, modal_total: c.mod,
     bagian_pelaksana: c.bagian, komisi_korlap: c.komisi, bagian_owner: c.owner
@@ -636,6 +637,7 @@ function showReceipt(id) {
   const items = (o.items || []).map(i => `<div class="st-item"><b>${esc(i.nama)}</b><div class="st-r"><span>${i.qty} Unit &nbsp;&nbsp; @ ${rp(i.harga)}</span><span>${rp(i.harga * i.qty)}</span></div></div>`).join('');
   const adj = (num(o.diskon) > 0 ? `<div class="st-r"><span>Diskon</span><span>-${rp(o.diskon)}</span></div>` : '') +
     (num(o.tip) > 0 ? `<div class="st-r"><span>Tip</span><span>+${rp(o.tip)}</span></div>` : '') +
+    (num(o.pajak) > 0 ? `<div class="st-r"><span>Pajak (ditanggung Kurasin)</span><span>${rp(o.pajak)}</span></div>` : '') +
     (num(o.penyesuaian) ? `<div class="st-r"><span>${esc(o.penyesuaian_ket || 'Penyesuaian')}</span><span>${o.penyesuaian > 0 ? '+' : '-'}${rp(Math.abs(o.penyesuaian))}</span></div>` : '');
   openModal(`<div id="receipt" class="struk">
     <div class="st-head">${s.logo_url ? `<img src="${esc(s.logo_url)}" alt="">` : ''}<div><div class="st-name">${esc(s.nama_usaha)}</div><div>${esc(s.alamat_usaha || '')}</div><div>${esc(s.no_wa_usaha || '')}</div></div></div>

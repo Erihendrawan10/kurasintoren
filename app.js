@@ -281,7 +281,7 @@ function renderOrderList() {
       <td class="nw">${fmtD(o.tgl_order)}${late}</td>
       <td><b>${esc(o.nama)}</b><br><span class="muted">${esc(dispWA(o.wa))}</span> <button type="button" class="wab" data-act="wa" data-id="${o.id}" title="Chat WhatsApp ke ${esc(dispWA(o.wa))}" aria-label="Chat WhatsApp"><svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><path fill="#fff" d="M12 3.5a8.5 8.5 0 0 0-7.3 12.8L3.5 20.5l4.3-1.1A8.5 8.5 0 1 0 12 3.5zm4.6 11.9c-.2.6-1.2 1.1-1.7 1.2-.4.1-1 .1-1.6-.1-.4-.1-.9-.3-1.5-.6-2.6-1.1-4.2-3.7-4.4-3.9-.1-.2-1-1.3-1-2.5s.6-1.8.9-2.1c.2-.2.5-.3.7-.3h.5c.2 0 .4 0 .6.5l.8 1.9c.1.1.1.3 0 .4l-.3.5-.4.4c-.1.1-.2.3-.1.5.5.8 1.1 1.5 1.9 2 .6.4 1.1.6 1.4.7.2.1.4.1.5-.1l.7-.9c.2-.2.3-.2.5-.1l1.8.9c.2.1.3.2.4.3.1.2.1.8-.1 1.4z"/></svg></button></td>
       <td>${esc(wil)}${addr ? `<div class="muted oaddr">${addr}</div>` : ''}${o.note ? `<div class="muted">📝 ${esc(o.note)}</div>` : ''}</td>
-      <td><span class="badge ${o.status}">${ST[o.status] || o.status}</span>${belum}${num(o.dp) > 0 ? `<div class="muted">DP ${rp(o.dp)}</div>` : ''}</td>
+      <td><span class="badge ${o.status}">${ST[o.status] || o.status}</span>${belum}</td>
       <td>${esc(wname(o.worker_id))}</td>
       <td class="r nw">${o.status === 'selesai' ? rp(o.total) : ''}</td>
       <td class="tact">${orderActions(o)}</td></tr>`;
@@ -296,7 +296,7 @@ async function setOrderStatus(o, status, ask) {
 }
 function lunasForm(o) {
   openModal(`<h3>Tandai Lunas — ${esc(o.nama)}</h3><div class="form">
-    <div class="calc"><div><span>Total tagihan</span><b>${rp(o.total)}</b></div>${num(o.dp) ? `<div><span>DP (sudah dibayar)</span><b>${rp(o.dp)}</b></div><div><span>Sisa yang dibayar sekarang</span><b>${rp(num(o.total) - num(o.dp))}</b></div>` : ''}</div>
+    <div class="calc"><div><span>Total tagihan</span><b>${rp(o.total)}</b></div></div>
     <div class="two"><label>Pembayaran<select id="ln-m"><option value="pelaksana">Cash</option><option value="owner">Transfer</option></select></label>
     <label>Tanggal bayar<input type="date" id="ln-d" value="${today()}"></label></div>
     <div class="acts"><button class="pri" id="ln-ok">✔ Lunas & buka kwitansi</button><button id="ln-no">Batal</button></div></div>`);
@@ -351,7 +351,6 @@ function orderForm(o) {
     </div>
     <label>Note<textarea name="note" rows="2">${esc(o.note)}</textarea></label>
     <label>Sumber order<select name="sumber"></select></label>
-    <label>DP / Down Payment (Rp) — kosongkan jika tidak ada<input type="number" name="dp" min="0" value="${num(o.dp) || ''}"></label>
     <div class="acts"><button type="button" class="pri" id="of-save">Simpan</button><button type="button" id="of-cancel">Batal</button></div>
   </form>`);
   const f = $('#of').elements;
@@ -430,7 +429,7 @@ function orderForm(o) {
   $('#of-save').onclick = run(async () => {
     if (!$('#of').reportValidity()) return;
     const v = Object.fromEntries(new FormData($('#of')));
-    const row = { tgl_order: v.tgl_order, nama: v.nama.trim(), wa: normWA(v.wa), alamat: v.alamat.trim(), kecamatan: v.kecamatan.trim(), kota: v.kota.trim(), provinsi: v.provinsi.trim(), note: v.note.trim(), sumber: v.sumber || null, dp: num(v.dp) };
+    const row = { tgl_order: v.tgl_order, nama: v.nama.trim(), wa: normWA(v.wa), alamat: v.alamat.trim(), kecamatan: v.kecamatan.trim(), kota: v.kota.trim(), provinsi: v.provinsi.trim(), note: v.note.trim(), sumber: v.sumber || null };
     const dp = dupOf();
     if (dp.length && !confirm(`Sudah ada order ${dp[0].nama} dengan nomor & tanggal yang sama.\nTetap simpan sebagai order baru (dobel)?`)) return;
     if (o.id && o.counted_value != null && row.wa !== o.wa) throw new Error('No WA orderan yang sudah selesai tidak bisa diubah. Hapus orderan ini lalu input ulang.');
@@ -512,7 +511,7 @@ function finishForm(o) {
     </div>
     <div class="two">
       <label>Pajak (Rp) — mengurangi tagihan customer, ditanggung Kurasin<input type="number" name="pajak" min="0" value="${num(o.pajak)}"></label>
-      <label>DP / Down Payment (Rp) — sudah dibayar ke Kurasin<input type="number" name="dp" min="0" value="${num(o.dp)}"></label>
+      <label>DP (Rp) — tampil di kwitansi saja, tidak mengubah setoran<input type="number" name="dp" min="0" value="${num(o.dp) || ''}"></label>
     </div>
     <div class="two">
       <label>Pembayaran<select name="diterima_oleh"><option value="pelaksana">Cash</option><option value="owner">Transfer</option></select></label>
@@ -527,7 +526,7 @@ function finishForm(o) {
     const r = readFinish();
     $('#korlap-wrap').style.display = r.role === 'korlap' ? 'none' : '';
     const c = r.c;
-    $('#calc').innerHTML = `<div><span>Total tagihan customer</span><b>${rp(c.total)}</b></div><div><span>Bagian pelaksana${c.tip ? ' (termasuk tip)' : ''}</span><b>${rp(c.bagian)}</b></div><div><span>Komisi korlap</span><b>${rp(c.komisi)}</b></div>${c.pajak ? `<div><span>Pajak (ditanggung Kurasin)</span><b>${rp(c.pajak)}</b></div>` : ''}<div><span>Bagian Kurasin</span><b>${rp(c.owner)}</b></div>${r.dp ? `<div><span>DP (sudah dibayar)</span><b>${rp(r.dp)}</b></div><div><span>Sisa dibayar customer</span><b>${rp(c.total - r.dp)}</b></div>` : ''}`;
+    $('#calc').innerHTML = `<div><span>Total tagihan customer</span><b>${rp(c.total)}</b></div><div><span>Bagian pelaksana${c.tip ? ' (termasuk tip)' : ''}</span><b>${rp(c.bagian)}</b></div><div><span>Komisi korlap</span><b>${rp(c.komisi)}</b></div>${c.pajak ? `<div><span>Pajak (ditanggung Kurasin)</span><b>${rp(c.pajak)}</b></div>` : ''}<div><span>Bagian Kurasin</span><b>${rp(c.owner)}</b></div>`;
   };
   $('#ff').addEventListener('input', e => {
     if (e.target.classList.contains('i-nama')) {
@@ -651,9 +650,8 @@ function showReceipt(id) {
     <div class="st-line">${adj}
       <div class="st-r"><span>Total Qty: ${totalQty(o)}</span><span></span></div>
       <div class="st-r st-big"><span>TOTAL</span><span>${rp(o.total)}</span></div>
-      ${dpv > 0 ? (lunas ? `<div class="st-r"><span>DP</span><span>${rp(dpv)}</span></div><div class="st-r"><span>PELUNASAN</span><span>${rp(num(o.total) - dpv)}</span></div>`
-        : `<div class="st-r"><span>DP</span><span>${rp(dpv)}</span></div><div class="st-r"><span>KURANG</span><span>${rp(num(o.total) - dpv)}</span></div>`)
-      : lunas ? `<div class="st-r"><span>BAYAR</span><span>${rp(o.total)}</span></div><div class="st-r"><span>KEMBALI</span><span>Rp0</span></div>`
+      ${dpv > 0 ? `<div class="st-r"><span>${lunas ? 'DP' : 'DP (ditagihkan)'}</span><span>${rp(dpv)}</span></div><div class="st-r"><span>${lunas ? 'PELUNASAN' : 'SISA PELUNASAN'}</span><span>${rp(num(o.total) - dpv)}</span></div>` : ''}
+      ${dpv > 0 ? '' : lunas ? `<div class="st-r"><span>BAYAR</span><span>${rp(o.total)}</span></div><div class="st-r"><span>KEMBALI</span><span>Rp0</span></div>`
         : `<div class="st-r"><span>BAYAR</span><span>Rp0</span></div><div class="st-r"><span>KURANG</span><span>${rp(o.total)}</span></div>`}</div>
     ${catatanKw(o) ? `<div class="st-note"><small>CATATAN</small> ${esc(catatanKw(o))}</div>` : ''}
     <div class="st-foot">${esc(s.footer_text || 'Terima kasih sudah order').replace(/\n/g, '<br>')}</div>
@@ -792,7 +790,7 @@ function uploadCust() {
    Klik "Simpan" pada kartu = pembayaran + menutup semua orderan yang belum disetor (sampai tanggal "Sampai").
    Orderan yang ditutup hilang dari omset kartu; sisa hutang/piutang pindah ke "Setoran Sebelumnya".
    "Batal pembayaran terakhir" menghapus pembayaran itu sehingga orderannya muncul kembali. */
-const setorOwner = o => (o.diterima_oleh === 'owner' ? 0 : num(o.total) - num(o.dp) - num(o.bagian_pelaksana));   // DP diterima Kurasin, jadi cash di pelaksana = total - DP
+const setorOwner = o => (o.diterima_oleh === 'owner' ? 0 : num(o.total) - num(o.bagian_pelaksana));
 const ownerBayar = o => (o.diterima_oleh === 'owner' ? num(o.bagian_pelaksana) : 0);
 const orderNet = (o, id) => (o.worker_id === id ? setorOwner(o) - ownerBayar(o) : 0) - (o.korlap_id === id ? num(o.komisi_korlap) : 0);
 const effP = p => (p.arah === 'setor' ? -num(p.jumlah) : num(p.jumlah));
@@ -827,7 +825,7 @@ function personStats(w) {
     w, per, own, open, pays, last: pays[pays.length - 1], sebelum, periode, akhir: sebelum + periode,
     omset: sumBy(own, o => num(o.total) - num(o.tip)), tip: sumBy(own, o => num(o.tip)), bagian: sumBy(own, o => num(o.bagian_pelaksana) - num(o.tip)),
     diskon: sumBy(own, o => num(o.diskon)), owner: sumBy(own, o => num(o.bagian_owner)),
-    cash: sumBy(own.filter(o => o.diterima_oleh !== 'owner'), o => num(o.total) - num(o.dp)), dp: sumBy(own.filter(o => o.diterima_oleh !== 'owner'), o => num(o.dp)), pajak: sumBy(own, o => num(o.pajak)), transfer: sumBy(own.filter(o => o.diterima_oleh === 'owner'), o => num(o.total)),
+    cash: sumBy(own.filter(o => o.diterima_oleh !== 'owner'), o => num(o.total)), pajak: sumBy(own, o => num(o.pajak)), transfer: sumBy(own.filter(o => o.diterima_oleh === 'owner'), o => num(o.total)),
     komisi: sumBy(per.filter(o => o.korlap_id === id), o => num(o.komisi_korlap))
   };
 }
@@ -846,7 +844,6 @@ function rekapCard(st, idx, len) {
     <div class="pc-row"><span>Bagian ${w.role === 'korlap' ? 'korlap' : 'teknisi'} (${pct}%)</span><b>${rp(st.bagian)}</b></div>
     <div class="pc-row"><span>Cash</span><b>${rp(st.cash)}</b></div>
     <div class="pc-row"><span>Transfer</span><b style="color:var(--pri)">${rp(st.transfer)}</b></div>
-    ${st.dp > 0 ? `<div class="pc-row"><span>DP (diterima Kurasin)</span><b style="color:var(--pri)">${rp(st.dp)}</b></div>` : ''}
     <div class="pc-row"><span>Diskon</span><b style="color:#c77700">${rp(st.diskon)}</b></div>
     ${st.pajak > 0 ? `<div class="pc-row"><span>Pajak (ditanggung Kurasin)</span><b style="color:#c77700">${rp(st.pajak)}</b></div>` : ''}
     <div class="pc-row"><span>Tip</span><b>${rp(st.tip)}</b></div>

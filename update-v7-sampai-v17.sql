@@ -37,5 +37,5 @@ alter table orders add column if not exists kw_sent_at timestamptz;
 -- ===== Tambahan v16 (aman dijalankan ulang): pajak ditanggung Kurasin =====
 alter table orders add column if not exists pajak numeric default 0;
 
--- ===== Tambahan v17 (aman dijalankan ulang): DP / Down Payment =====
+-- ===== Tambahan v17 (aman dijalankan ulang): nominal DP untuk kwitansi =====
 alter table orders add column if not exists dp numeric default 0;

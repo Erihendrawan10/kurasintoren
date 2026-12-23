@@ -705,7 +705,8 @@ function dpForm(o) {
     <label>Nama pekerjaan<input name="ket" required value="${esc(o.dp_ket || '')}" placeholder="mis. Ganti Media Filter"></label>
     <label>Nilai pekerjaan (Rp)<input type="number" name="nilai" min="0" required value="${num(o.dp_nilai) || ''}"></label>
     <label>Pajak (Rp) — dipotong dari tagihan, ditanggung Kurasin<input type="number" name="pajak" min="0" value="${num(o.pajak) || ''}"></label>
-    <label>DP (Rp)<input type="number" name="dp" min="0" required value="${num(o.dp) || ''}"></label>
+    <div class="two"><label>DP (Rp)<input type="number" name="dp" min="0" required value="${num(o.dp) || ''}"></label>
+    <label>Pembayaran DP<select name="dpm"><option value="transfer"${o.dp_metode === 'cash' ? '' : ' selected'}>Transfer</option><option value="cash"${o.dp_metode === 'cash' ? ' selected' : ''}>Cash</option></select></label></div>
     <div class="acts" style="margin-top:0"><button type="button" id="dpf-50">DP 50% dari tagihan</button></div>
     <div class="calc" id="dpf-calc"></div>
     <div class="acts"><button type="button" class="pri" id="dpf-ok">Simpan & buka invoice DP</button><button type="button" id="dpf-no">Batal</button></div>
@@ -721,9 +722,9 @@ function dpForm(o) {
     const dp = num(f.dp.value);
     if (dp <= 0) throw new Error('Isi nominal DP');
     if (dp > tagih()) throw new Error('DP tidak boleh melebihi tagihan');
-    const row = { dp_ket: f.ket.value.trim(), dp_nilai: num(f.nilai.value), pajak: num(f.pajak.value), dp };
+    const row = { dp_ket: f.ket.value.trim(), dp_nilai: num(f.nilai.value), pajak: num(f.pajak.value), dp, dp_metode: f.dpm.value };
     const { error } = await sb.from('orders').update(row).eq('id', o.id);
-    if (error) throw new Error(/dp_|dp\b/.test(error.message || '') ? 'Kolom DP belum ada: jalankan SQL "Tambahan v17" di Supabase dulu' : error.message);
+    if (error) throw new Error(/dp_|dp\b/.test(error.message || '')  ? 'Kolom DP belum ada: jalankan SQL "Tambahan v17" di Supabase dulu' : error.message);
     Object.assign(o, row); await reloadOrders(); dpInvoice(o.id);
   });
 }
@@ -736,13 +737,14 @@ function invoiceHTML(o, kind) {
   const tglBayar = dp ? (o.dp_paid_at ? String(o.dp_paid_at).slice(0, 10) : '') : (isLunas(o) ? (o.cust_tgl_lunas || o.tgl_selesai || '') : '');
   const paid = !!tglBayar;
   const dpPaid = o.dp_paid_at ? num(o.dp) : 0;
+  const mDp = o.dp_metode === 'cash' ? 'Cash' : 'Transfer', mPl = o.diterima_oleh === 'owner' ? 'Transfer' : 'Cash';
   let rows, tot, grand, qty;
   if (bk) {
     const sub = (o.items || []).reduce((a, i) => a + num(i.harga) * num(i.qty), 0), sisaBayar = num(o.total) - dpPaid;
     rows = (o.items || []).map(i => `<tr><td>${esc(i.nama)}</td><td class="c">${num(i.qty)} Unit</td><td class="r">${rp(i.harga)}</td><td class="r">${rp(num(i.harga) * num(i.qty))}</td></tr>`).join('');
     tot = [['s', `Subtotal (Total Qty: ${totalQty(o)})`, rp(sub)], num(o.diskon) > 0 ? ['s', 'Diskon', '-' + rp(o.diskon)] : null, num(o.pajak) > 0 ? ['s', 'Pajak', '-' + rp(o.pajak)] : null, num(o.tip) > 0 ? ['s', 'Tip', '+' + rp(o.tip)] : null,
       num(o.penyesuaian) ? ['s', o.penyesuaian_ket || 'Penyesuaian', (o.penyesuaian > 0 ? '+' : '-') + rp(Math.abs(o.penyesuaian))] : null, ['t', 'TOTAL TAGIHAN', rp(o.total)],
-      dpPaid > 0 ? ['s', `DP dibayar (${fmtD(String(o.dp_paid_at).slice(0, 10))})`, rp(dpPaid)] : null, ['s', `Pelunasan (${fmtD(tglBayar)})`, rp(sisaBayar)]].filter(Boolean);
+      dpPaid > 0 ? ['s', `DP (${fmtD(String(o.dp_paid_at).slice(0, 10))}) - ${mDp}`, rp(dpPaid)] : null, ['s', `Pelunasan (${fmtD(tglBayar)}) - ${mPl}`, rp(sisaBayar)]].filter(Boolean);
     grand = ['Total Dibayar', rp(o.total)];
   } else if (dp) {
     const tagih = num(o.dp_nilai) - num(o.pajak); qty = 1;
@@ -753,7 +755,7 @@ function invoiceHTML(o, kind) {
     const sub = (o.items || []).reduce((a, i) => a + num(i.harga) * num(i.qty), 0);
     rows = (o.items || []).map(i => `<tr><td>${esc(i.nama)}</td><td class="c">${num(i.qty)} Unit</td><td class="r">${rp(i.harga)}</td><td class="r">${rp(num(i.harga) * num(i.qty))}</td></tr>`).join('');
     tot = [['s', `Subtotal (Total Qty: ${totalQty(o)})`, rp(sub)], num(o.diskon) > 0 ? ['s', 'Diskon', '-' + rp(o.diskon)] : null, num(o.pajak) > 0 ? ['s', 'Pajak', '-' + rp(o.pajak)] : null, num(o.tip) > 0 ? ['s', 'Tip', '+' + rp(o.tip)] : null,
-      num(o.penyesuaian) ? ['s', o.penyesuaian_ket || 'Penyesuaian', (o.penyesuaian > 0 ? '+' : '-') + rp(Math.abs(o.penyesuaian))] : null, ['t', 'TOTAL', rp(o.total)], dpPaid > 0 ? ['s', 'DP yang sudah dibayar', '-' + rp(dpPaid)] : null].filter(Boolean);
+      num(o.penyesuaian) ? ['s', o.penyesuaian_ket || 'Penyesuaian', (o.penyesuaian > 0 ? '+' : '-') + rp(Math.abs(o.penyesuaian))] : null, ['t', 'TOTAL', rp(o.total)], dpPaid > 0 ? ['s', `DP yang sudah dibayar (${mDp})`, '-' + rp(dpPaid)] : null].filter(Boolean);
     grand = ['Total Tagihan Pelunasan', rp(num(o.total) - dpPaid)];
   }
   const alamatTxt = /^https?:\/\//i.test(String(o.alamat || '').trim()) ? '' : String(o.alamat || '').trim();   // link maps tidak ditampilkan
@@ -762,7 +764,7 @@ function invoiceHTML(o, kind) {
   return `<div id="receipt" class="inv">
     <h2>${dp ? 'INVOICE DOWN PAYMENT' : bk ? 'BUKTI PELUNASAN' : 'INVOICE PELUNASAN'}</h2>
     <div class="iv-c iv-head">${s.logo_url ? `<img src="${esc(s.logo_url)}" alt="" style="height:44px;display:block;margin:0 auto 4px">` : ''}<div class="iv-name">${esc(s.nama_usaha)}</div><div>${esc(s.alamat_usaha || '')}</div>${kontak ? `<div>${kontak}</div>` : ''}</div>
-    <div class="iv-c iv-meta"><span class="iv-no">Invoice No: ${invNo(o)}</span><div>Tanggal ${bk ? 'Pelunasan' : 'Invoice'}: ${fmtLong(bk ? tglBayar : dp ? o.tgl_order : (o.tgl_selesai || o.tgl_order))}</div>${paid && !bk ? `<div>Tanggal Pembayaran: ${fmtLong(tglBayar)}</div>` : ''}${bk ? `<div>Metode Pembayaran: ${o.diterima_oleh === 'owner' ? 'Transfer' : 'Cash'}</div>` : ''}</div>
+    <div class="iv-c iv-meta"><span class="iv-no">Invoice No: ${invNo(o)}</span><div>Tanggal ${bk ? 'Pelunasan' : 'Invoice'}: ${fmtLong(bk ? tglBayar : dp ? o.tgl_order : (o.tgl_selesai || o.tgl_order))}</div>${paid && !bk ? `<div>Tanggal Pembayaran: ${fmtLong(tglBayar)}</div>` : ''}${bk && !dpPaid ? `<div>Metode Pembayaran: ${mPl}</div>` : ''}${dp ? `<div>Metode Pembayaran DP: ${mDp}</div>` : ''}</div>
     <div class="iv-to"><b>Ditagihkan kepada:</b><br>${esc(o.nama)}${alamatTxt ? `<br>${esc(alamatTxt)}` : ''}<br>${esc(wilayahLine(o))}</div>
     <div class="iv-sec"><b>Rincian Pekerjaan</b></div>
     <table><thead><tr><th class="l">Deskripsi Pekerjaan</th><th>Qty</th><th class="rr">Harga Satuan</th><th class="rr">Total</th></tr></thead><tbody>${rows}</tbody></table>

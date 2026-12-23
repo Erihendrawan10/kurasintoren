@@ -203,3 +203,4 @@ alter table orders add column if not exists dp numeric default 0;
 alter table orders add column if not exists dp_nilai numeric default 0;
 alter table orders add column if not exists dp_ket text;
 alter table orders add column if not exists dp_paid_at timestamptz;
+alter table orders add column if not exists dp_metode text default 'transfer';

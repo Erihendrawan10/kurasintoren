@@ -31,7 +31,16 @@ function toast(m, err) {
   clearTimeout(tt); tt = setTimeout(() => (t.className = ''), err ? 5000 : 2500);
 }
 const run = fn => async (...a) => { try { await fn(...a); } catch (e) { console.error(e); toast(e.message || String(e), true); } };
-function openModal(html) { $('#modalBox').innerHTML = html; $('#modal').hidden = false; document.body.classList.add('noscroll'); $('#modal').scrollTop = 0; }
+function openModal(html) { $('#modalBox').innerHTML = html; $('#modal').hidden = false; document.body.classList.add('noscroll'); $('#modal').scrollTop = 0; fitReceipt(); }
+/* Kwitansi/invoice dirancang berlebar tetap; di layar sempit (HP) diperkecil agar tampilannya sama dengan di laptop */
+const rcWidth = el => (el.classList.contains('inv') ? 620 : 440);
+function fitReceipt() {
+  const el = document.getElementById('receipt'); if (!el) return;
+  const W = rcWidth(el), pe = el.parentElement, cs = getComputedStyle(pe), avail = pe.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
+  el.style.width = W + 'px'; el.style.maxWidth = 'none'; el.style.zoom = '';
+  if (avail && avail < W) { el.style.zoom = (avail / W).toFixed(4); }
+  else el.style.margin = '0 auto 12px';
+}
 function closeModal() { $('#modal').hidden = true; $('#modalBox').innerHTML = ''; document.body.classList.remove('noscroll'); }
 
 async function copyText(t) {
@@ -307,6 +316,7 @@ function lunasForm(o) {
     const { error } = await sb.from('orders').update({ cust_lunas: true, cust_tgl_lunas: $('#ln-d').value || today(), diterima_oleh: $('#ln-m').value }).eq('id', o.id);
     if (error) throw error;
     await syncCustomer({ ...o, cust_lunas: true }, num(o.total) - num(o.tip));
+    if (o.worker_id && o.tgl_selesai) { const t = await sb.from('thr_days').upsert({ worker_id: o.worker_id, tanggal: o.tgl_selesai }, { onConflict: 'worker_id,tanggal', ignoreDuplicates: true }); if (t.error) throw t.error; }
     closeModal(); await reloadOrders(); toast('Ditandai lunas'); showReceipt(o.id);
   });
 }
@@ -442,7 +452,7 @@ function orderForm(o) {
 
 async function cleanThrDay(workerId, tanggal, exceptId) {
   if (!workerId || !tanggal) return;
-  const still = S.orders.some(x => x.id !== exceptId && x.status === 'selesai' && x.worker_id === workerId && x.tgl_selesai === tanggal);
+  const still = S.orders.some(x => x.id !== exceptId && x.status === 'selesai' && x.cust_lunas !== false && x.worker_id === workerId && x.tgl_selesai === tanggal);
   if (!still) await sb.from('thr_days').delete().eq('worker_id', workerId).eq('tanggal', tanggal);
 }
 /* Keluarkan order dari data customer (dipakai saat hapus, cancel, atau berubah jadi belum lunas) */
@@ -566,9 +576,12 @@ async function saveFinish(o, thenReceipt) {
   };
   const { data, error } = await sb.from('orders').update(row).eq('id', o.id).select().single();
   if (error) throw error;
-  const t = await sb.from('thr_days').upsert({ worker_id: r.w.id, tanggal: row.tgl_selesai }, { onConflict: 'worker_id,tanggal', ignoreDuplicates: true });
-  if (t.error) throw t.error;
+  if (lunas) {   // THR dihitung hanya dari orderan yang sudah lunas
+    const t = await sb.from('thr_days').upsert({ worker_id: r.w.id, tanggal: row.tgl_selesai }, { onConflict: 'worker_id,tanggal', ignoreDuplicates: true });
+    if (t.error) throw t.error;
+  }
   if (o.status === 'selesai' && o.worker_id && (o.worker_id !== row.worker_id || o.tgl_selesai !== row.tgl_selesai)) await cleanThrDay(o.worker_id, o.tgl_selesai, o.id);
+  if (!lunas) await cleanThrDay(r.w.id, row.tgl_selesai, o.id);   // belum lunas: tanggal ini tidak dihitung THR (kecuali ada orderan lunas lain)
   if (lunas) await syncCustomer(data, c.total - num(c.tip));
   else if (data.counted_value != null) { await uncountCustomer(data); const u = await sb.from('orders').update({ counted_value: null }).eq('id', data.id); if (u.error) throw u.error; }
   closeModal(); await reloadOrders(); toast(lunas ? 'Tersimpan' : 'Tersimpan — belum lunas, belum masuk customer & rekap');
@@ -613,7 +626,13 @@ const totalQty = o => (o.items || []).reduce((s, i) => s + num(i.qty), 0);
 const kwName = o => `kwitansi-${invNo(o)}-${String(o.nama || '').replace(/[^A-Za-z0-9]+/g, '-').replace(/^-|-$/g, '')}`;
 async function receiptCanvas() {
   if (typeof html2canvas === 'undefined') throw new Error('Library gambar belum termuat, cek koneksi internet lalu muat ulang halaman');
-  return html2canvas($('#receipt'), { backgroundColor: '#ffffff', scale: 2, useCORS: true });
+  /* gambar/PDF dibuat dari salinan berlebar tetap, jadi hasilnya sama di HP maupun laptop */
+  const el = $('#receipt'), W = rcWidth(el);
+  const wrap = document.createElement('div'); wrap.style.cssText = `position:fixed;left:-10000px;top:0;width:${W}px;background:#fff`;
+  const c = el.cloneNode(true); c.style.cssText = `width:${W}px;max-width:none;margin:0;zoom:1;border:0;border-radius:0`;
+  wrap.appendChild(c); document.body.appendChild(wrap);
+  try { return await html2canvas(c, { backgroundColor: '#ffffff', scale: 2, useCORS: true, width: W, windowWidth: W + 40 }); }
+  finally { wrap.remove(); }
 }
 /* Android: langsung buka WhatsApp Business ke chat customer. HP/komputer lain: wa.me (mengikuti WhatsApp terpasang) */
 /* Android: paksa ke aplikasi tertentu lewat package (WA biasa = com.whatsapp, WA Business = com.whatsapp.w4b); lainnya: wa.me */
@@ -634,7 +653,7 @@ async function setKwSent(o, sent) {
 }
 function showReceipt(id) {
   const o = S.orders.find(x => x.id === id); if (!o) return;
-  if (num(o.dp) > 0) return showInvoice(id, 'pl');   // order ber-DP memakai invoice pelunasan formal
+  return showInvoice(id, isLunas(o) && (!num(o.dp) || o.dp_paid_at) ? 'bk' : 'pl');   // semua kwitansi memakai format invoice: Invoice Pelunasan, atau Bukti Pelunasan jika sudah lunas   // order ber-DP memakai invoice pelunasan formal
   const s = S.settings, lunas = isLunas(o), dpv = o.dp_paid_at ? num(o.dp) : 0;
   const items = (o.items || []).map(i => `<div class="st-item"><b>${esc(i.nama)}</b><div class="st-r"><span>${i.qty} Unit &nbsp;&nbsp; @ ${rp(i.harga)}</span><span>${rp(i.harga * i.qty)}</span></div></div>`).join('');
   const adj = (num(o.diskon) > 0 ? `<div class="st-r"><span>Diskon</span><span>-${rp(o.diskon)}</span></div>` : '') +
@@ -713,12 +732,19 @@ const dpInvoice = id => showInvoice(id, 'dp');
 const BLN_PANJANG = ['Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'];
 const fmtLong = d => { const m = String(d || '').match(/^(\d{4})-(\d{2})-(\d{2})/); return m ? `${+m[3]} ${BLN_PANJANG[+m[2] - 1]} ${m[1]}` : ''; };
 function invoiceHTML(o, kind) {
-  const s = S.settings, dp = kind === 'dp';
+  const s = S.settings, dp = kind === 'dp', bk = kind === 'bk';
   const tglBayar = dp ? (o.dp_paid_at ? String(o.dp_paid_at).slice(0, 10) : '') : (isLunas(o) ? (o.cust_tgl_lunas || o.tgl_selesai || '') : '');
   const paid = !!tglBayar;
   const dpPaid = o.dp_paid_at ? num(o.dp) : 0;
   let rows, tot, grand, qty;
-  if (dp) {
+  if (bk) {
+    const sub = (o.items || []).reduce((a, i) => a + num(i.harga) * num(i.qty), 0), sisaBayar = num(o.total) - dpPaid;
+    rows = (o.items || []).map(i => `<tr><td>${esc(i.nama)}</td><td class="c">${num(i.qty)} Unit</td><td class="r">${rp(i.harga)}</td><td class="r">${rp(num(i.harga) * num(i.qty))}</td></tr>`).join('');
+    tot = [['s', `Subtotal (Total Qty: ${totalQty(o)})`, rp(sub)], num(o.diskon) > 0 ? ['s', 'Diskon', '-' + rp(o.diskon)] : null, num(o.pajak) > 0 ? ['s', 'Pajak', '-' + rp(o.pajak)] : null, num(o.tip) > 0 ? ['s', 'Tip', '+' + rp(o.tip)] : null,
+      num(o.penyesuaian) ? ['s', o.penyesuaian_ket || 'Penyesuaian', (o.penyesuaian > 0 ? '+' : '-') + rp(Math.abs(o.penyesuaian))] : null, ['t', 'TOTAL TAGIHAN', rp(o.total)],
+      dpPaid > 0 ? ['s', `DP dibayar (${fmtD(String(o.dp_paid_at).slice(0, 10))})`, rp(dpPaid)] : null, ['s', `Pelunasan (${fmtD(tglBayar)})`, rp(sisaBayar)]].filter(Boolean);
+    grand = ['Total Dibayar', rp(o.total)];
+  } else if (dp) {
     const tagih = num(o.dp_nilai) - num(o.pajak); qty = 1;
     rows = `<tr><td>${esc(o.dp_ket || 'Pekerjaan')}</td><td class="c">1 Unit</td><td class="r">${rp(o.dp_nilai)}</td><td class="r">${rp(o.dp_nilai)}</td></tr>`;
     tot = [['s', `Subtotal (Total Qty: 1)`, rp(o.dp_nilai)], num(o.pajak) > 0 ? ['s', 'Pajak', '-' + rp(o.pajak)] : null, ['t', 'TOTAL', rp(tagih)], ['s', 'Sisa Pelunasan', rp(tagih - num(o.dp))]].filter(Boolean);
@@ -733,24 +759,26 @@ function invoiceHTML(o, kind) {
   const bank = String(s.info_bank || '').split('\n').map(x => x.trim()).filter(Boolean);
   const kontak = [s.no_wa_usaha ? `Telp/WA: ${esc(s.no_wa_usaha)}` : ''].filter(Boolean).join(' | ');
   return `<div id="receipt" class="inv">
-    <h2>${dp ? 'INVOICE DOWN PAYMENT' : 'INVOICE PELUNASAN'}</h2>
+    <h2>${dp ? 'INVOICE DOWN PAYMENT' : bk ? 'BUKTI PELUNASAN' : 'INVOICE PELUNASAN'}</h2>
     <div class="iv-c iv-head">${s.logo_url ? `<img src="${esc(s.logo_url)}" alt="" style="height:44px;display:block;margin:0 auto 4px">` : ''}<div class="iv-name">${esc(s.nama_usaha)}</div><div>${esc(s.alamat_usaha || '')}</div>${kontak ? `<div>${kontak}</div>` : ''}</div>
-    <div class="iv-c iv-meta"><span class="iv-no">Invoice No: ${invNo(o)}</span><div>Tanggal Invoice: ${fmtLong(dp ? o.tgl_order : (o.tgl_selesai || o.tgl_order))}</div>${paid ? `<div>Tanggal Pembayaran: ${fmtLong(tglBayar)}</div>` : ''}</div>
+    <div class="iv-c iv-meta"><span class="iv-no">Invoice No: ${invNo(o)}</span><div>Tanggal ${bk ? 'Pelunasan' : 'Invoice'}: ${fmtLong(bk ? tglBayar : dp ? o.tgl_order : (o.tgl_selesai || o.tgl_order))}</div>${paid && !bk ? `<div>Tanggal Pembayaran: ${fmtLong(tglBayar)}</div>` : ''}${bk ? `<div>Metode Pembayaran: ${o.diterima_oleh === 'owner' ? 'Transfer' : 'Cash'}</div>` : ''}</div>
     <div class="iv-to"><b>Ditagihkan kepada:</b><br>${esc(o.nama)}<br>${esc(wilayahLine(o))}</div>
     <div class="iv-sec"><b>Rincian Pekerjaan</b></div>
     <table><thead><tr><th class="l">Deskripsi Pekerjaan</th><th>Qty</th><th class="rr">Harga Satuan</th><th class="rr">Total</th></tr></thead><tbody>${rows}</tbody></table>
-    <div class="iv-tot">${tot.map(([k, a, b]) => `<div class="r2 ${k === 't' ? 'tt' : ''}"><span>${esc(a)}</span><span>${b}</span></div>`).join('')}<div class="r2 big"><span>${grand[0]}</span><span>${grand[1]}</span></div></div>
-    ${bank.length ? `<div class="iv-pay">Pembayaran dapat dilakukan ke:<br><b>${esc(bank[0])}</b>${bank.slice(1).map(x => `<br>${esc(x)}`).join('')}</div>` : ''}
-    <div class="iv-c iv-foot">${esc(s.footer_text || 'Terima kasih sudah order').replace(/\n/g, '<br>')}</div>
-    ${paid ? `<div class="st-stamp" style="font-size:${dp ? 44 : 60}px;white-space:nowrap">${dp ? 'DP LUNAS' : 'LUNAS'}</div>` : ''}</div>`;
+    <div class="iv-tot">${tot.map(([k, a, b]) => `<div class="r2 ${k === 't' ? 'tt' : ''}"><span>${esc(a)}</span><span>${b}</span></div>`).join('')}<div class="r2 big"><span>${grand[0]}</span><span>${grand[1]}</span></div>${bk ? '<div class="r2 tt"><span>Sisa Tagihan</span><span>Rp0</span></div>' : ''}</div>
+    ${bk ? '<div class="iv-lunas">STATUS: LUNAS — seluruh tagihan sudah dibayar</div>' : ''}
+    ${bank.length && !bk ? `<div class="iv-pay">Pembayaran dapat dilakukan ke:<br><b>${esc(bank[0])}</b>${bank.slice(1).map(x => `<br>${esc(x)}`).join('')}</div>` : ''}
+    </div>`;
 }
 function showInvoice(id, kind) {
   const o = S.orders.find(x => x.id === id); if (!o) return;
-  const dp = kind === 'dp';
+  const dp = kind === 'dp', bk = kind === 'bk';
+  const full = isLunas(o) && (!num(o.dp) || !!o.dp_paid_at);
+  const sw = [['dp', '🧾 Invoice DP'], ['pl', '🧾 Invoice Pelunasan'], ['bk', '✅ Bukti Pelunasan']].filter(([k]) => k !== kind && o.status === 'selesai' && (k !== 'dp' || num(o.dp) > 0) && (k !== 'bk' || full));
   openModal(`${invoiceHTML(o, kind)}
-    <div class="acts noprint"><button class="pri" id="iv-img">🖼 Simpan Gambar</button><button id="iv-pdf">📄 Simpan PDF</button><button id="iv-wa">💬 WA</button><button id="iv-st"></button>${dp ? '<button id="iv-edit">✎ Ubah</button>' : ''}${o.status === 'selesai' && num(o.dp) > 0 ? `<button id="iv-sw">${dp ? '🧾 Invoice Pelunasan' : '🧾 Invoice DP'}</button>` : ''}<button id="iv-close">Tutup</button></div>
-    <div class="muted noprint" style="margin-top:8px">${dp ? 'Alur: kirim invoice DP → customer transfer → klik “DP sudah dibayar” (invoice jadi bukti DP LUNAS, kirim lagi ke customer) → kerjakan → Done → invoice pelunasan.' : 'Setelah customer lunas, invoice ini berstempel LUNAS — simpan gambar/PDF lalu kirim sebagai bukti. Klik “Tandai sudah dikirim” setelah terkirim.'}</div>`);
-  const nm = (dp ? 'invoice-dp-' : 'invoice-pelunasan-') + invNo(o) + '-' + String(o.nama || '').replace(/[^A-Za-z0-9]+/g, '-').replace(/^-|-$/g, '');
+    <div class="acts noprint"><button class="pri" id="iv-img">🖼 Simpan Gambar</button><button id="iv-pdf">📄 Simpan PDF</button><button id="iv-wa">💬 WA</button><button id="iv-st"></button>${dp ? '<button id="iv-edit">✎ Ubah</button>' : ''}${sw.map(([k, l]) => `<button data-sw="${k}">${l}</button>`).join('')}<button id="iv-close">Tutup</button></div>
+    <div class="muted noprint" style="margin-top:8px">${dp ? 'Alur: kirim invoice DP → customer transfer → klik “DP sudah dibayar” → kerjakan → Done → kirim invoice pelunasan → setelah lunas, kirim Bukti Pelunasan.' : bk ? 'Bukti pelunasan: simpan gambar/PDF lalu kirim ke customer. Klik “Tandai sudah dikirim” setelah terkirim.' : 'Kirim invoice ini ke customer. Setelah lunas (dan DP dibayar, jika ada), tombol “Bukti Pelunasan” muncul.'}</div>`);
+  const nm = (dp ? 'invoice-dp-' : bk ? 'bukti-pelunasan-' : 'invoice-pelunasan-') + invNo(o) + '-' + String(o.nama || '').replace(/[^A-Za-z0-9]+/g, '-').replace(/^-|-$/g, '');
   $('#iv-img').onclick = run(async () => {
     const cv = await receiptCanvas();
     cv.toBlob(bl => { const a = document.createElement('a'); a.href = URL.createObjectURL(bl); a.download = nm + '.png'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 4000); }, 'image/png');
@@ -780,7 +808,7 @@ function showInvoice(id, kind) {
     const paint = () => { b.textContent = o.kw_sent_at ? '✅ Sudah dikirim (klik untuk batalkan)' : '📨 Tandai sudah dikirim'; b.className = o.kw_sent_at ? 'green' : 'amber'; };
     paint(); b.onclick = run(async () => { await setKwSent(o, !o.kw_sent_at); paint(); });
   }
-  if ($('#iv-sw')) $('#iv-sw').onclick = () => showInvoice(o.id, dp ? 'pl' : 'dp');
+  $$('[data-sw]').forEach(x => (x.onclick = () => showInvoice(o.id, x.dataset.sw)));
   $('#iv-close').onclick = closeModal;
 }
 
@@ -1263,7 +1291,7 @@ async function viewLaporan() {
   await loadExpenses(); renderLaporan();
 }
 function lapCalc(from, to, ex, ads) {
-  const os = S.orders.filter(o => o.status === 'selesai' && o.tgl_selesai && o.tgl_selesai >= from && o.tgl_selesai <= to);
+  const os = S.orders.filter(o => o.status === 'selesai' && o.cust_lunas !== false && o.tgl_selesai && o.tgl_selesai >= from && o.tgl_selesai <= to);
   const penjualan = sumBy(os, o => num(o.total) - num(o.tip)), bagian = sumBy(os, o => num(o.bagian_pelaksana) - num(o.tip)), komisi = sumBy(os, o => num(o.komisi_korlap));
   const pembelian = sumBy(ex.filter(e => e.kategori === 'pembelian'), e => num(e.nominal));
   const biayaRows = ex.filter(e => e.kategori === 'biaya'), iklan = sumBy(ads, a => num(a.biaya)), biaya = sumBy(biayaRows, e => num(e.nominal)) + iklan;

@@ -634,7 +634,7 @@ async function setKwSent(o, sent) {
 }
 function showReceipt(id) {
   const o = S.orders.find(x => x.id === id); if (!o) return;
-  if (num(o.dp) > 0) return showInvoice(id, isLunas(o) && o.dp_paid_at ? 'bk' : 'pl');   // order ber-DP memakai invoice pelunasan formal
+  if (num(o.dp) > 0) return showInvoice(id, 'pl');   // order ber-DP memakai invoice pelunasan formal
   const s = S.settings, lunas = isLunas(o), dpv = o.dp_paid_at ? num(o.dp) : 0;
   const items = (o.items || []).map(i => `<div class="st-item"><b>${esc(i.nama)}</b><div class="st-r"><span>${i.qty} Unit &nbsp;&nbsp; @ ${rp(i.harga)}</span><span>${rp(i.harga * i.qty)}</span></div></div>`).join('');
   const adj = (num(o.diskon) > 0 ? `<div class="st-r"><span>Diskon</span><span>-${rp(o.diskon)}</span></div>` : '') +
@@ -713,19 +713,12 @@ const dpInvoice = id => showInvoice(id, 'dp');
 const BLN_PANJANG = ['Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'];
 const fmtLong = d => { const m = String(d || '').match(/^(\d{4})-(\d{2})-(\d{2})/); return m ? `${+m[3]} ${BLN_PANJANG[+m[2] - 1]} ${m[1]}` : ''; };
 function invoiceHTML(o, kind) {
-  const s = S.settings, dp = kind === 'dp', bk = kind === 'bk';
+  const s = S.settings, dp = kind === 'dp';
   const tglBayar = dp ? (o.dp_paid_at ? String(o.dp_paid_at).slice(0, 10) : '') : (isLunas(o) ? (o.cust_tgl_lunas || o.tgl_selesai || '') : '');
   const paid = !!tglBayar;
   const dpPaid = o.dp_paid_at ? num(o.dp) : 0;
   let rows, tot, grand, qty;
-  if (bk) {
-    const sub = (o.items || []).reduce((a, i) => a + num(i.harga) * num(i.qty), 0), sisaBayar = num(o.total) - dpPaid;
-    rows = (o.items || []).map(i => `<tr><td>${esc(i.nama)}</td><td class="c">${num(i.qty)} Unit</td><td class="r">${rp(i.harga)}</td><td class="r">${rp(num(i.harga) * num(i.qty))}</td></tr>`).join('');
-    tot = [['s', `Subtotal (Total Qty: ${totalQty(o)})`, rp(sub)], num(o.diskon) > 0 ? ['s', 'Diskon', '-' + rp(o.diskon)] : null, num(o.pajak) > 0 ? ['s', 'Pajak', '-' + rp(o.pajak)] : null, num(o.tip) > 0 ? ['s', 'Tip', '+' + rp(o.tip)] : null,
-      num(o.penyesuaian) ? ['s', o.penyesuaian_ket || 'Penyesuaian', (o.penyesuaian > 0 ? '+' : '-') + rp(Math.abs(o.penyesuaian))] : null, ['t', 'TOTAL TAGIHAN', rp(o.total)],
-      dpPaid > 0 ? ['s', `DP dibayar (${fmtD(String(o.dp_paid_at).slice(0, 10))})`, rp(dpPaid)] : null, ['s', `Pelunasan (${fmtD(tglBayar)})`, rp(sisaBayar)]].filter(Boolean);
-    grand = ['Total Dibayar', rp(o.total)];
-  } else if (dp) {
+  if (dp) {
     const tagih = num(o.dp_nilai) - num(o.pajak); qty = 1;
     rows = `<tr><td>${esc(o.dp_ket || 'Pekerjaan')}</td><td class="c">1 Unit</td><td class="r">${rp(o.dp_nilai)}</td><td class="r">${rp(o.dp_nilai)}</td></tr>`;
     tot = [['s', `Subtotal (Total Qty: 1)`, rp(o.dp_nilai)], num(o.pajak) > 0 ? ['s', 'Pajak', '-' + rp(o.pajak)] : null, ['t', 'TOTAL', rp(tagih)], ['s', 'Sisa Pelunasan', rp(tagih - num(o.dp))]].filter(Boolean);
@@ -740,26 +733,24 @@ function invoiceHTML(o, kind) {
   const bank = String(s.info_bank || '').split('\n').map(x => x.trim()).filter(Boolean);
   const kontak = [s.no_wa_usaha ? `Telp/WA: ${esc(s.no_wa_usaha)}` : ''].filter(Boolean).join(' | ');
   return `<div id="receipt" class="inv">
-    <h2>${dp ? 'INVOICE DOWN PAYMENT' : bk ? 'BUKTI PELUNASAN' : 'INVOICE PELUNASAN'}</h2>
+    <h2>${dp ? 'INVOICE DOWN PAYMENT' : 'INVOICE PELUNASAN'}</h2>
     <div class="iv-c iv-head">${s.logo_url ? `<img src="${esc(s.logo_url)}" alt="" style="height:44px;display:block;margin:0 auto 4px">` : ''}<div class="iv-name">${esc(s.nama_usaha)}</div><div>${esc(s.alamat_usaha || '')}</div>${kontak ? `<div>${kontak}</div>` : ''}</div>
-    <div class="iv-c iv-meta"><span class="iv-no">Invoice No: ${invNo(o)}</span><div>Tanggal ${bk ? 'Pelunasan' : 'Invoice'}: ${fmtLong(bk ? tglBayar : dp ? o.tgl_order : (o.tgl_selesai || o.tgl_order))}</div>${paid && !bk ? `<div>Tanggal Pembayaran: ${fmtLong(tglBayar)}</div>` : ''}</div>
+    <div class="iv-c iv-meta"><span class="iv-no">Invoice No: ${invNo(o)}</span><div>Tanggal Invoice: ${fmtLong(dp ? o.tgl_order : (o.tgl_selesai || o.tgl_order))}</div>${paid ? `<div>Tanggal Pembayaran: ${fmtLong(tglBayar)}</div>` : ''}</div>
     <div class="iv-to"><b>Ditagihkan kepada:</b><br>${esc(o.nama)}<br>${esc(wilayahLine(o))}</div>
     <div class="iv-sec"><b>Rincian Pekerjaan</b></div>
     <table><thead><tr><th class="l">Deskripsi Pekerjaan</th><th>Qty</th><th class="rr">Harga Satuan</th><th class="rr">Total</th></tr></thead><tbody>${rows}</tbody></table>
-    <div class="iv-tot">${tot.map(([k, a, b]) => `<div class="r2 ${k === 't' ? 'tt' : ''}"><span>${esc(a)}</span><span>${b}</span></div>`).join('')}<div class="r2 big"><span>${grand[0]}</span><span>${grand[1]}</span></div>${bk ? '<div class="r2 tt"><span>Sisa Tagihan</span><span>Rp0</span></div>' : ''}</div>
-    ${bk ? '<div class="iv-lunas">STATUS: LUNAS — seluruh tagihan sudah dibayar</div>' : ''}
-    ${bank.length && !bk ? `<div class="iv-pay">Pembayaran dapat dilakukan ke:<br><b>${esc(bank[0])}</b>${bank.slice(1).map(x => `<br>${esc(x)}`).join('')}</div>` : ''}
-    </div>`;
+    <div class="iv-tot">${tot.map(([k, a, b]) => `<div class="r2 ${k === 't' ? 'tt' : ''}"><span>${esc(a)}</span><span>${b}</span></div>`).join('')}<div class="r2 big"><span>${grand[0]}</span><span>${grand[1]}</span></div></div>
+    ${bank.length ? `<div class="iv-pay">Pembayaran dapat dilakukan ke:<br><b>${esc(bank[0])}</b>${bank.slice(1).map(x => `<br>${esc(x)}`).join('')}</div>` : ''}
+    <div class="iv-c iv-foot">${esc(s.footer_text || 'Terima kasih sudah order').replace(/\n/g, '<br>')}</div>
+    ${paid ? `<div class="st-stamp" style="font-size:${dp ? 44 : 60}px;white-space:nowrap">${dp ? 'DP LUNAS' : 'LUNAS'}</div>` : ''}</div>`;
 }
 function showInvoice(id, kind) {
   const o = S.orders.find(x => x.id === id); if (!o) return;
-  const dp = kind === 'dp', bk = kind === 'bk';
-  const full = isLunas(o) && num(o.dp) > 0 && !!o.dp_paid_at;
-  const sw = [['dp', '🧾 Invoice DP'], ['pl', '🧾 Invoice Pelunasan'], ['bk', '✅ Bukti Pelunasan']].filter(([k]) => k !== kind && o.status === 'selesai' && num(o.dp) > 0 && (k !== 'bk' || full));
+  const dp = kind === 'dp';
   openModal(`${invoiceHTML(o, kind)}
-    <div class="acts noprint"><button class="pri" id="iv-img">🖼 Simpan Gambar</button><button id="iv-pdf">📄 Simpan PDF</button><button id="iv-wa">💬 WA</button><button id="iv-st"></button>${dp ? '<button id="iv-edit">✎ Ubah</button>' : ''}${sw.map(([k, l]) => `<button data-sw="${k}">${l}</button>`).join('')}<button id="iv-close">Tutup</button></div>
-    <div class="muted noprint" style="margin-top:8px">${dp ? 'Alur: kirim invoice DP → customer transfer → klik “DP sudah dibayar” → kerjakan → Done → kirim invoice pelunasan → setelah lunas, kirim Bukti Pelunasan.' : bk ? 'Bukti pelunasan: simpan gambar/PDF lalu kirim ke customer. Klik “Tandai sudah dikirim” setelah terkirim.' : 'Kirim invoice ini ke customer. Setelah lunas dan DP dibayar, tombol “Bukti Pelunasan” muncul.'}</div>`);
-  const nm = (dp ? 'invoice-dp-' : bk ? 'bukti-pelunasan-' : 'invoice-pelunasan-') + invNo(o) + '-' + String(o.nama || '').replace(/[^A-Za-z0-9]+/g, '-').replace(/^-|-$/g, '');
+    <div class="acts noprint"><button class="pri" id="iv-img">🖼 Simpan Gambar</button><button id="iv-pdf">📄 Simpan PDF</button><button id="iv-wa">💬 WA</button><button id="iv-st"></button>${dp ? '<button id="iv-edit">✎ Ubah</button>' : ''}${o.status === 'selesai' && num(o.dp) > 0 ? `<button id="iv-sw">${dp ? '🧾 Invoice Pelunasan' : '🧾 Invoice DP'}</button>` : ''}<button id="iv-close">Tutup</button></div>
+    <div class="muted noprint" style="margin-top:8px">${dp ? 'Alur: kirim invoice DP → customer transfer → klik “DP sudah dibayar” (invoice jadi bukti DP LUNAS, kirim lagi ke customer) → kerjakan → Done → invoice pelunasan.' : 'Setelah customer lunas, invoice ini berstempel LUNAS — simpan gambar/PDF lalu kirim sebagai bukti. Klik “Tandai sudah dikirim” setelah terkirim.'}</div>`);
+  const nm = (dp ? 'invoice-dp-' : 'invoice-pelunasan-') + invNo(o) + '-' + String(o.nama || '').replace(/[^A-Za-z0-9]+/g, '-').replace(/^-|-$/g, '');
   $('#iv-img').onclick = run(async () => {
     const cv = await receiptCanvas();
     cv.toBlob(bl => { const a = document.createElement('a'); a.href = URL.createObjectURL(bl); a.download = nm + '.png'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 4000); }, 'image/png');
@@ -789,7 +780,7 @@ function showInvoice(id, kind) {
     const paint = () => { b.textContent = o.kw_sent_at ? '✅ Sudah dikirim (klik untuk batalkan)' : '📨 Tandai sudah dikirim'; b.className = o.kw_sent_at ? 'green' : 'amber'; };
     paint(); b.onclick = run(async () => { await setKwSent(o, !o.kw_sent_at); paint(); });
   }
-  $$('[data-sw]').forEach(x => (x.onclick = () => showInvoice(o.id, x.dataset.sw)));
+  if ($('#iv-sw')) $('#iv-sw').onclick = () => showInvoice(o.id, dp ? 'pl' : 'dp');
   $('#iv-close').onclick = closeModal;
 }
 

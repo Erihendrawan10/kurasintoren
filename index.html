@@ -196,7 +196,7 @@ table.pl{min-width:0}
 .struk small{background:#e6e6e6;padding:2px 7px;border-radius:3px;font-size:11px;color:#111}
 .struk .st-note{margin:14px 0}
 .struk .st-foot{text-align:center;margin-top:16px}
-.struk .st-stamp{position:absolute;left:50%;top:50%;-webkit-transform:translate(-50%,-50%) rotate(-35deg);transform:translate(-50%,-50%) rotate(-35deg);font-size:72px;font-weight:600;letter-spacing:6px;color:rgba(214,40,40,.28);pointer-events:none;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+.struk .st-stamp,.inv .st-stamp{position:absolute;left:50%;top:50%;-webkit-transform:translate(-50%,-50%) rotate(-35deg);transform:translate(-50%,-50%) rotate(-35deg);font-size:72px;font-weight:600;letter-spacing:6px;color:rgba(214,40,40,.28);pointer-events:none;-webkit-print-color-adjust:exact;print-color-adjust:exact}
 
 /* ---------- tombol WA ---------- */
 .wab{display:inline-flex;align-items:center;justify-content:center;width:22px;height:22px;min-height:0;padding:0;border:0;border-radius:50%;background:#25d366;vertical-align:middle;margin-left:4px}
@@ -277,6 +277,29 @@ details.info p{margin:8px 0 2px;line-height:1.55}
 }
 @media(pointer:coarse){button{min-height:44px}}
 
+/* ---------- invoice formal (DP / pelunasan) ---------- */
+.inv{position:relative;overflow:hidden;background:#fff;border:1px solid #ccc;border-radius:8px;padding:26px 20px 22px;font-size:12.5px;max-width:620px;margin:0 auto 12px;color:#3a4556;line-height:1.5}
+.inv h2{margin:0 0 12px;text-align:center;font-size:19px;letter-spacing:.07em;color:#16202e}
+.inv .iv-c{text-align:center}
+.inv .iv-head{padding-bottom:12px;border-bottom:1px solid #c9d2de}
+.inv .iv-name{font-size:15px;font-weight:700;color:#0033cc}
+.inv .iv-meta{margin:14px 0 4px}
+.inv .iv-no{display:inline-block;background:#f1f4f9;border:1px solid #e3e8f0;border-radius:4px;padding:5px 12px;font-weight:700;color:#16202e;margin-bottom:8px}
+.inv .iv-to{margin:16px 0 0 auto;width:62%}
+.inv .iv-sec{margin:18px 0 8px;color:#16202e}
+.inv table{width:100%;border-collapse:collapse;border:2px solid #1d2b4f}
+.inv th{background:#0033cc;color:#fff;text-transform:none;letter-spacing:0;font-size:12px;padding:9px 10px;border:1px solid #1d2b4f;text-align:center;white-space:normal}
+.inv th.l{text-align:left}.inv th.rr{text-align:right}
+.inv td{border:1px solid #1d2b4f;padding:10px;font-size:12px;color:#3a4556}
+.inv tbody tr:last-child td{border-bottom:1px solid #1d2b4f}
+.inv td:first-child{width:36%}
+.inv td.c{text-align:center;white-space:nowrap}.inv td.r{text-align:right;white-space:nowrap}
+.inv .iv-tot{margin:14px 0 0 auto;width:80%}
+.inv .r2{display:flex;justify-content:space-between;gap:10px;padding:6px 2px;border-bottom:1px solid #d5dce6}
+.inv .r2.tt{font-weight:700;color:#16202e;border-bottom:0}
+.inv .r2.big{font-weight:700;color:#0033cc;border-top:2px solid #16202e;border-bottom:2px solid #16202e;margin-top:4px;padding:9px 2px;font-size:13.5px}
+.inv .iv-pay{margin-top:22px}
+.inv .iv-foot{margin-top:22px}
 /* ---------- cetak ---------- */
 @media print{
   #app,#auth,#toast,.noprint{display:none!important}
@@ -313,6 +336,6 @@ details.info p{margin:8px 0 2px;line-height:1.55}
 <script src="https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/jspdf@2.5.1/dist/jspdf.umd.min.js"></script>
 <script src="config.js"></script>
-<script src="app.js?v=20261223e"></script>
+<script src="app.js?v=20261223i"></script>
 </body>
 </html>

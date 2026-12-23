@@ -756,13 +756,14 @@ function invoiceHTML(o, kind) {
       num(o.penyesuaian) ? ['s', o.penyesuaian_ket || 'Penyesuaian', (o.penyesuaian > 0 ? '+' : '-') + rp(Math.abs(o.penyesuaian))] : null, ['t', 'TOTAL', rp(o.total)], dpPaid > 0 ? ['s', 'DP yang sudah dibayar', '-' + rp(dpPaid)] : null].filter(Boolean);
     grand = ['Total Tagihan Pelunasan', rp(num(o.total) - dpPaid)];
   }
+  const alamatTxt = /^https?:\/\//i.test(String(o.alamat || '').trim()) ? '' : String(o.alamat || '').trim();   // link maps tidak ditampilkan
   const bank = String(s.info_bank || '').split('\n').map(x => x.trim()).filter(Boolean);
   const kontak = [s.no_wa_usaha ? `Telp/WA: ${esc(s.no_wa_usaha)}` : ''].filter(Boolean).join(' | ');
   return `<div id="receipt" class="inv">
     <h2>${dp ? 'INVOICE DOWN PAYMENT' : bk ? 'BUKTI PELUNASAN' : 'INVOICE PELUNASAN'}</h2>
     <div class="iv-c iv-head">${s.logo_url ? `<img src="${esc(s.logo_url)}" alt="" style="height:44px;display:block;margin:0 auto 4px">` : ''}<div class="iv-name">${esc(s.nama_usaha)}</div><div>${esc(s.alamat_usaha || '')}</div>${kontak ? `<div>${kontak}</div>` : ''}</div>
     <div class="iv-c iv-meta"><span class="iv-no">Invoice No: ${invNo(o)}</span><div>Tanggal ${bk ? 'Pelunasan' : 'Invoice'}: ${fmtLong(bk ? tglBayar : dp ? o.tgl_order : (o.tgl_selesai || o.tgl_order))}</div>${paid && !bk ? `<div>Tanggal Pembayaran: ${fmtLong(tglBayar)}</div>` : ''}${bk ? `<div>Metode Pembayaran: ${o.diterima_oleh === 'owner' ? 'Transfer' : 'Cash'}</div>` : ''}</div>
-    <div class="iv-to"><b>Ditagihkan kepada:</b><br>${esc(o.nama)}<br>${esc(wilayahLine(o))}</div>
+    <div class="iv-to"><b>Ditagihkan kepada:</b><br>${esc(o.nama)}${alamatTxt ? `<br>${esc(alamatTxt)}` : ''}<br>${esc(wilayahLine(o))}</div>
     <div class="iv-sec"><b>Rincian Pekerjaan</b></div>
     <table><thead><tr><th class="l">Deskripsi Pekerjaan</th><th>Qty</th><th class="rr">Harga Satuan</th><th class="rr">Total</th></tr></thead><tbody>${rows}</tbody></table>
     <div class="iv-tot">${tot.map(([k, a, b]) => `<div class="r2 ${k === 't' ? 'tt' : ''}"><span>${esc(a)}</span><span>${b}</span></div>`).join('')}<div class="r2 big"><span>${grand[0]}</span><span>${grand[1]}</span></div>${bk ? '<div class="r2 tt"><span>Sisa Tagihan</span><span>Rp0</span></div>' : ''}</div>

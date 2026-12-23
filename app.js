@@ -237,6 +237,7 @@ async function viewOrders() {
       case 'edit': orderForm(o); break;
       case 'done': case 'finish': finishForm(o); break;
       case 'kw': showReceipt(o.id); break;
+      case 'dpinv': num(o.dp) > 0 ? dpInvoice(o.id) : dpForm(o); break;
       case 'kwsent': await setKwSent(o, !o.kw_sent_at); break;
       case 'resched': reschedForm(o); break;
       case 'lunas': lunasForm(o); break;
@@ -251,10 +252,10 @@ function updOInfo() { const l = filteredOrders(); $('#o-info').textContent = `${
 const menu = items => `<div class="mn"><button class="ib" data-menu title="Aksi lainnya" aria-label="Aksi lainnya">⋯</button><div class="ml" hidden>${items}</div></div>`;
 function orderActions(o) {
   const b = (act, label, cls = '') => `<button class="${cls}" data-act="${act}" data-id="${o.id}">${label}</button>`;
-  if (o.status === 'baru') return b('done', '✔ Done', 'pri') + menu(b('resched', '📅 Reschedule') + b('edit', '✎ Edit') + b('cancel', '✖ Cancel', 'warn') + b('del', '🗑 Hapus', 'x'));
+  if (o.status === 'baru') return b('done', '✔ Done', 'pri') + menu(b('dpinv', '🧾 Invoice DP') + b('resched', '📅 Reschedule') + b('edit', '✎ Edit') + b('cancel', '✖ Cancel', 'warn') + b('del', '🗑 Hapus', 'x'));
   if (o.status === 'selesai') {
     const belum = o.cust_lunas === false;
-    return (belum ? b('lunas', '💰 Lunas', 'pri') : `<button class="${o.kw_sent_at ? 'green' : 'amber'}" data-act="kw" data-id="${o.id}" title="${o.kw_sent_at ? 'Kwitansi sudah dikirim' : 'Kwitansi belum dikirim'}">🧾 Kwitansi</button>`) + menu((belum ? b('kw', '🧾 Kwitansi') : '') + b('kwsent', o.kw_sent_at ? '↩ Tandai kwitansi belum dikirim' : '✅ Tandai kwitansi terkirim') + b('finish', '✎ Ubah pengerjaan') + b('edit', '✎ Edit') + b('del', '🗑 Hapus', 'x'));
+    return (belum ? b('lunas', '💰 Lunas', 'pri') : `<button class="${o.kw_sent_at ? 'green' : 'amber'}" data-act="kw" data-id="${o.id}" title="${o.kw_sent_at ? 'Kwitansi sudah dikirim' : 'Kwitansi belum dikirim'}">🧾 Kwitansi</button>`) + menu((belum ? b('kw', '🧾 Kwitansi') : '') + (num(o.dp) > 0 ? b('dpinv', '🧾 Invoice DP') : '') + b('kwsent', o.kw_sent_at ? '↩ Tandai kwitansi belum dikirim' : '✅ Tandai kwitansi terkirim') + b('finish', '✎ Ubah pengerjaan') + b('edit', '✎ Edit') + b('del', '🗑 Hapus', 'x'));
   }
   return b('reopen', '↺ Aktifkan lagi', 'pri') + menu(b('edit', '✎ Edit') + b('del', '🗑 Hapus', 'x'));
 }
@@ -281,7 +282,7 @@ function renderOrderList() {
       <td class="nw">${fmtD(o.tgl_order)}${late}</td>
       <td><b>${esc(o.nama)}</b><br><span class="muted">${esc(dispWA(o.wa))}</span> <button type="button" class="wab" data-act="wa" data-id="${o.id}" title="Chat WhatsApp ke ${esc(dispWA(o.wa))}" aria-label="Chat WhatsApp"><svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><path fill="#fff" d="M12 3.5a8.5 8.5 0 0 0-7.3 12.8L3.5 20.5l4.3-1.1A8.5 8.5 0 1 0 12 3.5zm4.6 11.9c-.2.6-1.2 1.1-1.7 1.2-.4.1-1 .1-1.6-.1-.4-.1-.9-.3-1.5-.6-2.6-1.1-4.2-3.7-4.4-3.9-.1-.2-1-1.3-1-2.5s.6-1.8.9-2.1c.2-.2.5-.3.7-.3h.5c.2 0 .4 0 .6.5l.8 1.9c.1.1.1.3 0 .4l-.3.5-.4.4c-.1.1-.2.3-.1.5.5.8 1.1 1.5 1.9 2 .6.4 1.1.6 1.4.7.2.1.4.1.5-.1l.7-.9c.2-.2.3-.2.5-.1l1.8.9c.2.1.3.2.4.3.1.2.1.8-.1 1.4z"/></svg></button></td>
       <td>${esc(wil)}${addr ? `<div class="muted oaddr">${addr}</div>` : ''}${o.note ? `<div class="muted">📝 ${esc(o.note)}</div>` : ''}</td>
-      <td><span class="badge ${o.status}">${ST[o.status] || o.status}</span>${belum}</td>
+      <td><span class="badge ${o.status}">${ST[o.status] || o.status}</span>${belum}${num(o.dp) > 0 ? `<div class="muted">DP ${rp(o.dp)} · ${o.dp_paid_at ? '✅ dibayar' : 'belum dibayar'}</div>` : ''}</td>
       <td>${esc(wname(o.worker_id))}</td>
       <td class="r nw">${o.status === 'selesai' ? rp(o.total) : ''}</td>
       <td class="tact">${orderActions(o)}</td></tr>`;
@@ -300,7 +301,7 @@ function lunasForm(o) {
     <div class="two"><label>Pembayaran<select id="ln-m"><option value="pelaksana">Cash</option><option value="owner">Transfer</option></select></label>
     <label>Tanggal bayar<input type="date" id="ln-d" value="${today()}"></label></div>
     <div class="acts"><button class="pri" id="ln-ok">✔ Lunas & buka kwitansi</button><button id="ln-no">Batal</button></div></div>`);
-  $('#ln-m').value = o.diterima_oleh || 'pelaksana';
+  $('#ln-m').value = 'owner';   // default Transfer ke Kurasin
   $('#ln-no').onclick = closeModal;
   $('#ln-ok').onclick = run(async () => {
     const { error } = await sb.from('orders').update({ cust_lunas: true, cust_tgl_lunas: $('#ln-d').value || today(), diterima_oleh: $('#ln-m').value }).eq('id', o.id);
@@ -509,10 +510,7 @@ function finishForm(o) {
       <label>Diskon (Rp)<input type="number" name="diskon" min="0" value="${num(o.diskon)}"></label>
       <label>Tip (Rp) — 100% untuk pelaksana<input type="number" name="tip" min="0" value="${num(o.tip)}"></label>
     </div>
-    <div class="two">
-      <label>Pajak (Rp) — mengurangi tagihan customer, ditanggung Kurasin<input type="number" name="pajak" min="0" value="${num(o.pajak)}"></label>
-      <label>DP (Rp) — tampil di kwitansi saja, tidak mengubah setoran<input type="number" name="dp" min="0" value="${num(o.dp) || ''}"></label>
-    </div>
+    <label>Pajak (Rp) — mengurangi tagihan customer, ditanggung Kurasin<input type="number" name="pajak" min="0" value="${num(o.pajak)}"></label>
     <div class="two">
       <label>Pembayaran<select name="diterima_oleh"><option value="pelaksana">Cash</option><option value="owner">Transfer</option></select></label>
       <label>Status pembayaran<select name="lunas"><option value="1">Lunas</option><option value="0">Belum lunas</option></select></label>
@@ -520,7 +518,7 @@ function finishForm(o) {
     <div id="calc" class="calc"></div>
     <div class="acts"><button type="button" class="pri" id="ff-wa">✔ Done & buka kwitansi</button><button type="button" id="ff-save">Simpan saja</button><button type="button" id="ff-cancel">Batal</button></div>
   </form>`);
-  $('#ff').elements.diterima_oleh.value = o.diterima_oleh || 'pelaksana';
+  $('#ff').elements.diterima_oleh.value = o.status === 'baru' ? 'owner' : (o.diterima_oleh || 'owner');   // default Transfer ke Kurasin
   $('#ff').elements.lunas.value = o.cust_lunas === false ? '0' : '1';
   const recalc = () => {
     const r = readFinish();
@@ -550,7 +548,7 @@ function readFinish() {
   const role = w ? w.role : 'teknisi';
   const korlap_id = role === 'korlap' ? null : (f.korlap_id.value || null);
   const c = hitung(items, num(f.diskon.value), num(f.tip.value), role, !!korlap_id, num(f.pajak.value));
-  return { f, items, w, role, korlap_id, c, dp: num(f.dp.value) };
+  return { f, items, w, role, korlap_id, c };
 }
 async function saveFinish(o, thenReceipt) {
   const r = readFinish(), f = r.f, c = r.c;
@@ -561,7 +559,7 @@ async function saveFinish(o, thenReceipt) {
   const lunas = f.lunas.value === '1';
   const row = {
     status: 'selesai', tgl_selesai: f.tgl_selesai.value, worker_id: r.w.id, korlap_id: r.korlap_id, items: r.items,
-    diskon: num(f.diskon.value), tip: c.tip, pajak: c.pajak, dp: r.dp, penyesuaian: 0, penyesuaian_ket: null,
+    diskon: num(f.diskon.value), tip: c.tip, pajak: c.pajak, penyesuaian: 0, penyesuaian_ket: null,
     diterima_oleh: f.diterima_oleh.value, cust_lunas: lunas, cust_tgl_lunas: lunas ? (o.cust_tgl_lunas || f.tgl_selesai.value) : null,
     omset_standar: c.std, total: c.total, modal_total: c.mod,
     bagian_pelaksana: c.bagian, komisi_korlap: c.komisi, bagian_owner: c.owner
@@ -636,7 +634,7 @@ async function setKwSent(o, sent) {
 }
 function showReceipt(id) {
   const o = S.orders.find(x => x.id === id); if (!o) return;
-  const s = S.settings, lunas = isLunas(o), dpv = num(o.dp);
+  const s = S.settings, lunas = isLunas(o), dpv = o.dp_paid_at ? num(o.dp) : 0;
   const items = (o.items || []).map(i => `<div class="st-item"><b>${esc(i.nama)}</b><div class="st-r"><span>${i.qty} Unit &nbsp;&nbsp; @ ${rp(i.harga)}</span><span>${rp(i.harga * i.qty)}</span></div></div>`).join('');
   const adj = (num(o.diskon) > 0 ? `<div class="st-r"><span>Diskon</span><span>-${rp(o.diskon)}</span></div>` : '') +
     (num(o.tip) > 0 ? `<div class="st-r"><span>Tip</span><span>+${rp(o.tip)}</span></div>` : '') +
@@ -650,7 +648,7 @@ function showReceipt(id) {
     <div class="st-line">${adj}
       <div class="st-r"><span>Total Qty: ${totalQty(o)}</span><span></span></div>
       <div class="st-r st-big"><span>TOTAL</span><span>${rp(o.total)}</span></div>
-      ${dpv > 0 ? `<div class="st-r"><span>${lunas ? 'DP' : 'DP (ditagihkan)'}</span><span>${rp(dpv)}</span></div><div class="st-r"><span>${lunas ? 'PELUNASAN' : 'SISA PELUNASAN'}</span><span>${rp(num(o.total) - dpv)}</span></div>` : ''}
+      ${dpv > 0 ? `<div class="st-r"><span>DP (sudah dibayar)</span><span>${rp(dpv)}</span></div><div class="st-r"><span>${lunas ? 'PELUNASAN' : 'SISA PELUNASAN'}</span><span>${rp(num(o.total) - dpv)}</span></div>` : ''}
       ${dpv > 0 ? '' : lunas ? `<div class="st-r"><span>BAYAR</span><span>${rp(o.total)}</span></div><div class="st-r"><span>KEMBALI</span><span>Rp0</span></div>`
         : `<div class="st-r"><span>BAYAR</span><span>Rp0</span></div><div class="st-r"><span>KURANG</span><span>${rp(o.total)}</span></div>`}</div>
     ${catatanKw(o) ? `<div class="st-note"><small>CATATAN</small> ${esc(catatanKw(o))}</div>` : ''}
@@ -678,6 +676,79 @@ function showReceipt(id) {
   paintSent();
   $('#kw-sent').onclick = run(async () => { await setKwSent(o, !o.kw_sent_at); paintSent(); });
   $('#kw-close').onclick = closeModal;
+}
+
+/* -- Invoice DP (sebelum pekerjaan) -- */
+function dpForm(o) {
+  openModal(`<h3 style="margin-top:0">Invoice DP — ${esc(o.nama)}</h3>
+  <form id="dpf" class="form">
+    <label>Nama pekerjaan<input name="ket" required value="${esc(o.dp_ket || '')}" placeholder="mis. Ganti Media Filter"></label>
+    <label>Nilai pekerjaan (Rp)<input type="number" name="nilai" min="0" required value="${num(o.dp_nilai) || ''}"></label>
+    <label>Pajak (Rp) — dipotong dari tagihan, ditanggung Kurasin<input type="number" name="pajak" min="0" value="${num(o.pajak) || ''}"></label>
+    <label>DP (Rp)<input type="number" name="dp" min="0" required value="${num(o.dp) || ''}"></label>
+    <div class="acts" style="margin-top:0"><button type="button" id="dpf-50">DP 50% dari tagihan</button></div>
+    <div class="calc" id="dpf-calc"></div>
+    <div class="acts"><button type="button" class="pri" id="dpf-ok">Simpan & buka invoice DP</button><button type="button" id="dpf-no">Batal</button></div>
+  </form>`);
+  const f = $('#dpf').elements;
+  const tagih = () => Math.max(0, num(f.nilai.value) - num(f.pajak.value));
+  const calc = () => { $('#dpf-calc').innerHTML = `<div><span>Tagihan setelah pajak</span><b>${rp(tagih())}</b></div><div><span>DP</span><b>${rp(num(f.dp.value))}</b></div><div><span>Sisa pelunasan</span><b>${rp(tagih() - num(f.dp.value))}</b></div>`; };
+  ['nilai', 'pajak', 'dp'].forEach(k => f[k].addEventListener('input', calc)); calc();
+  $('#dpf-50').onclick = () => { f.dp.value = Math.round(tagih() / 2); calc(); };
+  $('#dpf-no').onclick = closeModal;
+  $('#dpf-ok').onclick = run(async () => {
+    if (!$('#dpf').reportValidity()) return;
+    const dp = num(f.dp.value);
+    if (dp <= 0) throw new Error('Isi nominal DP');
+    if (dp > tagih()) throw new Error('DP tidak boleh melebihi tagihan');
+    const row = { dp_ket: f.ket.value.trim(), dp_nilai: num(f.nilai.value), pajak: num(f.pajak.value), dp };
+    const { error } = await sb.from('orders').update(row).eq('id', o.id);
+    if (error) throw new Error(/dp_|dp\b/.test(error.message || '') ? 'Kolom DP belum ada: jalankan SQL "Tambahan v17" di Supabase dulu' : error.message);
+    Object.assign(o, row); await reloadOrders(); dpInvoice(o.id);
+  });
+}
+function dpInvoice(id) {
+  const o = S.orders.find(x => x.id === id); if (!o) return;
+  const s = S.settings, paid = !!o.dp_paid_at, tagih = num(o.dp_nilai) - num(o.pajak), dp = num(o.dp);
+  openModal(`<div id="receipt" class="struk">
+    <div class="st-head">${s.logo_url ? `<img src="${esc(s.logo_url)}" alt="">` : ''}<div><div class="st-name">${esc(s.nama_usaha)}</div><div>${esc(s.alamat_usaha || '')}</div><div>${esc(s.no_wa_usaha || '')}</div></div></div>
+    <div class="st-r st-line"><span><small>TANGGAL</small> ${fmtD(o.tgl_order)}</span><span>${invNo(o)}-DP</span></div>
+    <div class="st-line"><div>${esc(o.nama)}</div><div>${esc(wilayahLine(o))}</div></div>
+    <div class="st-line"><div class="st-item"><b>${esc(o.dp_ket || 'Pekerjaan')}</b><div class="st-r"><span>1 Unit</span><span>${rp(o.dp_nilai)}</span></div></div></div>
+    <div class="st-line">${num(o.pajak) > 0 ? `<div class="st-r"><span>Pajak</span><span>-${rp(o.pajak)}</span></div>` : ''}
+      <div class="st-r"><span>Total Pekerjaan</span><span>${rp(tagih)}</span></div>
+      <div class="st-r st-big"><span>DP</span><span>${rp(dp)}</span></div>
+      <div class="st-r"><span>Sisa Pelunasan</span><span>${rp(tagih - dp)}</span></div></div>
+    <div class="st-note"><small>CATATAN</small> INVOICE DP${paid ? ' - SUDAH DIBAYAR' : ' - MENUNGGU PEMBAYARAN'}</div>
+    <div class="st-foot">${esc(s.footer_text || 'Terima kasih sudah order').replace(/\n/g, '<br>')}</div>
+    ${paid ? '<div class="st-stamp" style="font-size:40px;white-space:nowrap;letter-spacing:3px">DP LUNAS</div>' : ''}</div>
+    <div class="acts noprint"><button class="pri" id="dp-img">🖼 Simpan Gambar</button><button id="dp-pdf">📄 Simpan PDF</button><button id="dp-wa">💬 WA</button><button id="dp-paid"></button><button id="dp-edit">✎ Ubah</button><button id="dp-close">Tutup</button></div>
+    <div class="muted noprint" style="margin-top:8px">Alur: kirim invoice DP → customer bayar → klik “DP sudah dibayar” → kerjakan → Done → invoice pelunasan (kwitansi) otomatis memotong DP yang sudah dibayar.</div>`);
+  const nm = 'invoice-dp-' + invNo(o) + '-' + String(o.nama || '').replace(/[^A-Za-z0-9]+/g, '-').replace(/^-|-$/g, '');
+  $('#dp-img').onclick = run(async () => {
+    const cv = await receiptCanvas();
+    cv.toBlob(bl => { const a = document.createElement('a'); a.href = URL.createObjectURL(bl); a.download = nm + '.png'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 4000); }, 'image/png');
+    toast('Gambar invoice DP disimpan');
+  });
+  $('#dp-pdf').onclick = run(async () => {
+    const cv = await receiptCanvas();
+    if (!window.jspdf) throw new Error('Library PDF belum termuat, cek koneksi internet lalu muat ulang halaman');
+    const wmm = 80, hmm = wmm * cv.height / cv.width;
+    const pdf = new window.jspdf.jsPDF({ unit: 'mm', format: [wmm, hmm] });
+    pdf.addImage(cv.toDataURL('image/png'), 'PNG', 0, 0, wmm, hmm);
+    pdf.save(nm + '.pdf'); toast('PDF invoice DP disimpan');
+  });
+  $('#dp-wa').onclick = () => openWa(o.wa);
+  const b = $('#dp-paid');
+  b.textContent = paid ? '✅ DP sudah dibayar (klik untuk batalkan)' : '💰 DP sudah dibayar'; b.className = paid ? 'green' : 'amber';
+  b.onclick = run(async () => {
+    const val = paid ? null : new Date().toISOString();
+    const { error } = await sb.from('orders').update({ dp_paid_at: val }).eq('id', o.id);
+    if (error) throw new Error(/dp_paid_at/.test(error.message || '') ? 'Kolom DP belum ada: jalankan SQL "Tambahan v17" di Supabase dulu' : error.message);
+    o.dp_paid_at = val; await reloadOrders(); dpInvoice(o.id); toast(val ? 'DP ditandai sudah dibayar' : 'Penanda DP dibatalkan');
+  });
+  $('#dp-edit').onclick = () => dpForm(o);
+  $('#dp-close').onclick = closeModal;
 }
 
 /* ===== CUSTOMER ===== */

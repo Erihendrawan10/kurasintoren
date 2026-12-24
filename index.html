@@ -340,6 +340,19 @@ details.info p{margin:8px 0 2px;line-height:1.55}
 <script src="https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/jspdf@2.5.1/dist/jspdf.umd.min.js"></script>
 <script src="config.js"></script>
-<script src="app.js?v=20261223p"></script>
+<script>
+/* Pemuat aplikasi: ambil version.js (selalu baru), lalu semua file kt-*.js dengan ?v=versi supaya cache tidak menahan update */
+(function () {
+  function add(src, ordered, cb) {
+    var s = document.createElement('script'); s.src = src; if (ordered) s.async = false;
+    s.onload = cb; s.onerror = function () { document.body.insertAdjacentHTML('afterbegin', '<p style="padding:16px;color:#c62828">Gagal memuat ' + src + '. Pastikan file sudah diupload ke GitHub, lalu muat ulang.</p>'); };
+    document.body.appendChild(s);
+  }
+  add('version.js?t=' + Date.now(), false, function () {
+    var f = (window.KT && KT.files) || [];
+    f.forEach(function (n, i) { add(n + '?v=' + KT.version, true, i === f.length - 1 ? function () { var v = document.getElementById('ver'); if (v) v.textContent = 'Copyright @12-2026 Kurasin Toren · v' + KT.version; } : null); });
+  });
+})();
+</script>
 </body>
 </html>

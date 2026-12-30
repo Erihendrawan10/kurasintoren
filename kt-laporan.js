@@ -126,7 +126,7 @@ function renderLaporan() {
     ${rank('Pelanggan terbaik', top(custs, 'omset'), r => rp(r.omset), r => r.n + ' order')}
   </div>
   <div class="muted" style="margin-top:6px">Keuntungan item = bagian Kurasin dari tiap orderan, dibagi ke item sesuai porsi harganya. Pelanggan terbaik diurutkan dari total tagihan (omset).</div>
-  <h3>Laporan laba rugi <span class="muted" style="font-weight:400">${fmtD(f.from)} – ${fmtD(f.to)}</span></h3>
+  <div class="bar"><h3 style="margin:0;flex:1">Laporan laba rugi <span class="muted" style="font-weight:400">${fmtD(f.from)} – ${fmtD(f.to)}</span></h3><button id="pl-xlsx">⬇ Excel</button><button id="pl-pdf">⬇ PDF</button></div>
   <div class="tw"><table class="pl"><tbody>
     ${row('Penjualan', c.penjualan, p.penjualan, { note: `${c.n} orderan selesai, setelah diskon, tanpa tip` })}
     ${row('Pembelian', c.pembelian, p.pembelian, { neg: 1 })}
@@ -142,4 +142,37 @@ function renderLaporan() {
   <div class="tw"><table><thead><tr><th>Tanggal</th><th>Jenis</th><th>Keterangan</th><th class="r">Nominal</th><th></th></tr></thead><tbody>
     ${ex.map(e => `<tr data-id="${e.id}"><td class="nw">${fmtD(e.tanggal)}</td><td>${e.kategori === 'pembelian' ? 'Pembelian' : 'Biaya'}</td><td>${esc(e.keterangan)}</td><td class="r nw">${rp(e.nominal)}</td><td class="nw"><button data-act="edit">✎ Edit</button> <button class="x" data-act="del">🗑 Hapus</button></td></tr>`).join('') || '<tr><td colspan="5" class="muted" style="text-align:center;padding:22px">Belum ada biaya atau pembelian di periode ini</td></tr>'}
   </tbody></table></div>`;
+  LAP_LAST = { c, f, grp };
+  $('#pl-xlsx').onclick = run(downloadPlXlsx); $('#pl-pdf').onclick = run(downloadPlPdf);
+}
+/* ----- Download laporan laba rugi (Excel / PDF) ----- */
+let LAP_LAST = null;
+function plRows() {
+  const { c, grp } = LAP_LAST;
+  return [['Penjualan', c.penjualan, ''], ['Pembelian', -c.pembelian, ''], ['Modal', -c.modal, ''], ['Bagian teknisi & korlap', -c.bagian, 'sub'], ['Komisi korlap', -c.komisi, 'sub'], ['Laba Kotor', c.kotor, 'tot'], ['Biaya-biaya', -c.biaya, ''],
+    ...Object.entries(grp).map(([k, v]) => [k, -v, 'sub']), ['Laba Bersih', c.bersih, 'tot']];
+}
+const plName = () => `laba-rugi_${LAP_LAST.f.from}_sd_${LAP_LAST.f.to}`;
+async function downloadPlXlsx() {
+  if (!LAP_LAST) return; if (!window.XLSX) throw new Error('Library Excel belum termuat, cek koneksi internet lalu muat ulang halaman');
+  const f = LAP_LAST.f, aoa = [[S.settings.nama_usaha], ['Laporan Laba Rugi'], [`Periode: ${fmtD(f.from)} - ${fmtD(f.to)}`], [`Jumlah orderan selesai & lunas: ${LAP_LAST.c.n}`], [], ['Keterangan', 'Nominal (Rp)'], ...plRows().map(r => [(r[2] === 'sub' ? '   ' : '') + r[0], Math.round(r[1])])];
+  const ws = XLSX.utils.aoa_to_sheet(aoa); ws['!cols'] = [{ wch: 44 }, { wch: 18 }];
+  const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, ws, 'Laba Rugi'); XLSX.writeFile(wb, plName() + '.xlsx'); toast('Excel laba rugi diunduh');
+}
+async function downloadPlPdf() {
+  if (!LAP_LAST) return; if (!window.jspdf || !window.html2canvas) throw new Error('Library PDF belum termuat, cek koneksi internet lalu muat ulang halaman');
+  const f = LAP_LAST.f, s = S.settings, W = 620;
+  const wrap = document.createElement('div'); wrap.style.cssText = `position:fixed;left:-10000px;top:0;width:${W}px;background:#fff`;
+  wrap.innerHTML = `<div style="width:${W}px;padding:28px 24px;background:#fff;color:#16202e;font:13px/1.5 Arial,sans-serif">
+    <div style="text-align:center;font-size:18px;font-weight:700;letter-spacing:.05em">LAPORAN LABA RUGI</div>
+    <div style="text-align:center;margin:6px 0 2px;color:#0033cc;font-weight:700;font-size:15px">${esc(s.nama_usaha)}</div>
+    <div style="text-align:center;color:#555">Periode ${fmtD(f.from)} - ${fmtD(f.to)} · ${LAP_LAST.c.n} orderan selesai &amp; lunas</div>
+    <table style="width:100%;border-collapse:collapse;margin-top:18px">${plRows().map(([k, v, t]) => `<tr style="${t === 'tot' ? 'font-weight:700;border-top:2px solid #16202e;background:#f3f5f9' : 'border-bottom:1px solid #e1e6ee'}"><td style="padding:8px 10px;${t === 'sub' ? 'padding-left:30px;color:#555' : ''}">${esc(k)}</td><td style="padding:8px 10px;text-align:right;white-space:nowrap;${t === 'tot' ? `color:${v < 0 ? '#c62828' : '#15803d'}` : ''}">${rp(v)}</td></tr>`).join('')}</table>
+    <div style="margin-top:14px;font-size:11px;color:#777">Dicetak ${fmtD(today())}</div></div>`;
+  document.body.appendChild(wrap);
+  try {
+    const cv = await html2canvas(wrap.firstElementChild, { backgroundColor: '#ffffff', scale: 2, width: W, windowWidth: W + 40 });
+    const wmm = 190, hmm = wmm * cv.height / cv.width, pdf = new window.jspdf.jsPDF({ unit: 'mm', format: 'a4' });
+    pdf.addImage(cv.toDataURL('image/png'), 'PNG', 10, 10, wmm, hmm); pdf.save(plName() + '.pdf'); toast('PDF laba rugi diunduh');
+  } finally { wrap.remove(); }
 }

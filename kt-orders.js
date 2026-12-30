@@ -83,8 +83,20 @@ document.addEventListener('click', e => {
   if (!m.hidden) { const r = t.getBoundingClientRect(); m.style.top = Math.max(8, Math.min(r.bottom + 4, innerHeight - m.offsetHeight - 8)) + 'px'; m.style.left = Math.max(8, r.right - m.offsetWidth) + 'px'; }
 });
 window.addEventListener('scroll', () => $$('.ml').forEach(m => (m.hidden = true)), true);
+/* Orderan dobel = nomor WA sama + tanggal order sama (selain cancel) */
+function dupGroups() {
+  const g = {};
+  S.orders.forEach(o => { if (o.status === 'cancel') return; const k = normWA(o.wa) + '|' + o.tgl_order; (g[k] || (g[k] = [])).push(o); });
+  return Object.values(g).filter(a => a.length > 1);
+}
 function renderOrderList() {
   const base = filteredOrders(true), l = filteredOrders(), cnt = k => base.filter(o => o.status === k).length;
+  const dupIds = new Set(), vis = new Set(l.map(o => o.id)), dg = dupGroups().filter(a => a.some(o => vis.has(o.id)));
+  dg.forEach(a => a.forEach(o => dupIds.add(o.id)));
+  const tw = $('#o-list').closest('.tw'); let bn = $('#o-dup');
+  if (!bn) { bn = document.createElement('div'); bn.id = 'o-dup'; tw.parentNode.insertBefore(bn, tw); }
+  bn.className = dg.length ? 'hint amber' : ''; bn.style.margin = dg.length ? '0 0 10px' : '';
+  bn.innerHTML = dg.length ? `⚠ <b>${dg.length} nomor WA dobel di tanggal yang sama</b> — cek agar tidak double:${dg.map(a => `<div class="dupi"><b>${esc(a[0].nama)}</b> · ${esc(dispWA(a[0].wa))} · ${fmtD(a[0].tgl_order)} · ${a.length}× order</div>`).join('')}` : '';
   $('#o-chips').innerHTML = [['', 'Semua', base.length], ['baru', 'Menunggu', cnt('baru')], ['belumlunas', '💰 Belum Lunas', base.filter(o => o.status === 'selesai' && o.cust_lunas === false).length], ['selesai', 'Selesai', cnt('selesai')], ['cancel', 'Cancel', cnt('cancel')], ['kwbelum', '📨 Kwitansi belum dikirim', base.filter(o => o.status === 'selesai' && !o.kw_sent_at).length]]
     .map(([k, n, c]) => `<button class="chip ${F.orders.status === k ? 'on' : ''}" data-st="${k}">${n} <span>${c}</span></button>`).join('');
   $('#o-list').innerHTML = l.slice(0, 300).map(o => {
@@ -95,7 +107,7 @@ function renderOrderList() {
     return `<tr class="${o.status}">
       <td>${o.status === 'cancel' ? '' : `<input type="checkbox" data-sel="${o.id}" ${SEL.has(o.id) ? 'checked' : ''}>`}</td>
       <td class="nw">${fmtD(o.tgl_order)}${late}</td>
-      <td><b>${esc(o.nama)}</b><br><span class="muted">${esc(dispWA(o.wa))}</span> <button type="button" class="wab" data-act="wa" data-id="${o.id}" title="Chat WhatsApp ke ${esc(dispWA(o.wa))}" aria-label="Chat WhatsApp"><svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><path fill="#fff" d="M12 3.5a8.5 8.5 0 0 0-7.3 12.8L3.5 20.5l4.3-1.1A8.5 8.5 0 1 0 12 3.5zm4.6 11.9c-.2.6-1.2 1.1-1.7 1.2-.4.1-1 .1-1.6-.1-.4-.1-.9-.3-1.5-.6-2.6-1.1-4.2-3.7-4.4-3.9-.1-.2-1-1.3-1-2.5s.6-1.8.9-2.1c.2-.2.5-.3.7-.3h.5c.2 0 .4 0 .6.5l.8 1.9c.1.1.1.3 0 .4l-.3.5-.4.4c-.1.1-.2.3-.1.5.5.8 1.1 1.5 1.9 2 .6.4 1.1.6 1.4.7.2.1.4.1.5-.1l.7-.9c.2-.2.3-.2.5-.1l1.8.9c.2.1.3.2.4.3.1.2.1.8-.1 1.4z"/></svg></button></td>
+      <td><b>${esc(o.nama)}</b>${dupIds.has(o.id) ? ' <span class="late" title="Nomor WA dan tanggal order sama dengan orderan lain">⚠ Dobel?</span>' : ''}<br><span class="muted">${esc(dispWA(o.wa))}</span> <button type="button" class="wab" data-act="wa" data-id="${o.id}" title="Chat WhatsApp ke ${esc(dispWA(o.wa))}" aria-label="Chat WhatsApp"><svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><path fill="#fff" d="M12 3.5a8.5 8.5 0 0 0-7.3 12.8L3.5 20.5l4.3-1.1A8.5 8.5 0 1 0 12 3.5zm4.6 11.9c-.2.6-1.2 1.1-1.7 1.2-.4.1-1 .1-1.6-.1-.4-.1-.9-.3-1.5-.6-2.6-1.1-4.2-3.7-4.4-3.9-.1-.2-1-1.3-1-2.5s.6-1.8.9-2.1c.2-.2.5-.3.7-.3h.5c.2 0 .4 0 .6.5l.8 1.9c.1.1.1.3 0 .4l-.3.5-.4.4c-.1.1-.2.3-.1.5.5.8 1.1 1.5 1.9 2 .6.4 1.1.6 1.4.7.2.1.4.1.5-.1l.7-.9c.2-.2.3-.2.5-.1l1.8.9c.2.1.3.2.4.3.1.2.1.8-.1 1.4z"/></svg></button></td>
       <td>${esc(wil)}${addr ? `<div class="muted oaddr">${addr}</div>` : ''}${o.note ? `<div class="muted">📝 ${esc(o.note)}</div>` : ''}</td>
       <td><span class="badge ${o.status}">${ST[o.status] || o.status}</span>${belum}${num(o.dp) > 0 ? `<div class="muted">DP ${rp(o.dp)} · ${o.dp_paid_at ? '✅ dibayar' : 'belum dibayar'}</div>` : ''}</td>
       <td>${esc(wname(o.worker_id))}</td>
@@ -192,6 +204,7 @@ function orderForm(o) {
   const hint = () => {
     const w = normWA(f.wa.value), ok = w.length >= 9;
     const dp = dupOf();
+    if (dp.length && !f._dupWarned) { f._dupWarned = true; toast('⚠ Nomor & tanggal ini sudah ada orderannya — cek agar tidak double', true); } if (!dp.length) f._dupWarned = false;
     $('#dup-hint').innerHTML = dp.length ? `⚠ <b>Order dengan nomor & tanggal ini sudah ada</b> (cegah dobel):<br>${dp.map(x => `<div class="dupi"><b>${esc(x.nama)}</b> · ${fmtD(x.tgl_order)} · ${x.status === 'selesai' ? 'Selesai' : 'Baru'}${x.kecamatan ? ' · ' + esc(x.kecamatan) : ''}<br><span class="muted">${esc(x.alamat)}${x.note ? ' — ' + esc(x.note) : ''}</span> <button type="button" data-open="${x.id}">Buka order ini</button></div>`).join('')}` : '';
     const c = ok && S.customers.find(x => x.wa === w);
     $('#cust-hint').innerHTML = c ? `Customer lama: <b>${esc(c.nama)}</b> · ${c.jumlah_order}× order · total ${rp(c.total_value)} · terakhir ${rp(c.last_value)}. Orderan ini dihitung sebagai <b>repeat order</b>.` : '';

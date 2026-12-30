@@ -2,7 +2,7 @@
    Cara update: ganti file yang berubah di GitHub, lalu naikkan angka version di bawah.
    Dengan begitu browser (termasuk Chrome Android) pasti memakai file terbaru, dan index.html tidak perlu diupload lagi. */
 window.KT = {
-  version: '26.12.30a',
+  version: '26.12.30b',
   files: [
     "kt-core.js",
     "kt-wilayah.js",

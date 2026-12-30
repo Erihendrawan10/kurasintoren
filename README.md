@@ -35,3 +35,8 @@ Aplikasi dipecah per tab supaya update cukup mengganti file yang berubah:
 | `version.js` | Nomor versi + daftar file |
 
 Update: ganti file `kt-*.js` yang berubah di GitHub **lalu naikkan angka `version` di `version.js`**. Versi tampil di footer, dan browser otomatis memakai file terbaru (tanpa perlu hapus cache). `index.html` hanya diupload kalau tampilan/CSS-nya berubah. File lama `app.js` boleh dihapus dari GitHub.
+
+## Aplikasi HP (PWA)
+File tambahan: `manifest.json`, `sw.js`, folder `icons/` (5 file PNG). Upload semuanya ke GitHub (folder `icons` ikut diupload).
+Pasang di Android: buka situs di Chrome, ketuk menu ⋮ → **Pasang aplikasi** / **Tambahkan ke layar utama**.
+`sw.js` sengaja tidak menyimpan cache, jadi update tetap lewat `version.js` seperti biasa. Aplikasi tetap butuh internet.
